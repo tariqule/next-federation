@@ -122,3 +122,14 @@ test('leaves a page React did not outline unchanged', async () => {
   )
   expect(inlineSuspenseBoundaries(html)).toBe(html)
 })
+
+test('stays fast and leaves crafted HTML unchanged', () => {
+  const crafted = [
+    `<div hidden id="S:0">x</div>${'<script>a'.repeat(50_000)}$RC("`,
+    `<div hidden id="S:0"></div><script>${'$RC("!","!");'.repeat(50_000)}</script>`,
+    `<div hidden id="S:0"></div><script>$RC("${'!","!")$RC("'.repeat(50_000)}</script>`,
+  ]
+  const started = performance.now()
+  for (const html of crafted) expect(inlineSuspenseBoundaries(html)).toBe(html)
+  expect(performance.now() - started).toBeLessThan(1_000)
+})
