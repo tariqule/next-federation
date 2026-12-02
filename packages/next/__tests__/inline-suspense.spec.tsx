@@ -32,9 +32,13 @@ function Page({ nested = false }: { nested?: boolean }) {
       <Suspense fallback={fallback('header')}>
         <Nav id="header" css />
         {nested ? (
-          <Suspense fallback={fallback('menu')}>
-            <Nav id="menu" />
-          </Suspense>
+          <>
+            {/* Over 12.8 kB before the inner boundary: React holds it back too. */}
+            <p>{'header text '.repeat(1200)}</p>
+            <Suspense fallback={fallback('menu')}>
+              <Nav id="menu" />
+            </Suspense>
+          </>
         ) : null}
       </Suspense>
       <Suspense fallback={fallback('small')}>
@@ -95,8 +99,17 @@ test('moves each held-back boundary into place, drops the reveal scripts, and hy
 })
 
 test('a boundary held back inside another one is moved into place too', async () => {
-  const html = inlineSuspenseBoundaries(await pagesHtml(<Page nested />))
+  const raw = await pagesHtml(<Page nested />)
+  // React held the menu back inside the header's hidden segment.
+  const segment = raw.indexOf('<div hidden id="S:')
+  const inner = raw.indexOf('<template id="B:', segment)
+  expect(segment).toBeGreaterThan(0)
+  expect(inner).toBeGreaterThan(segment)
+  expect(inner).toBeLessThan(raw.indexOf('</div><script>', segment))
+
+  const html = inlineSuspenseBoundaries(raw)
   expect(html).not.toContain('<div hidden id="S:')
+  expect(html).not.toContain('<template id="B:')
   expect(html).not.toContain('class="fallback"')
   expect(html.indexOf('href="/menu-29"')).toBeLessThan(html.indexOf('<main>'))
 
