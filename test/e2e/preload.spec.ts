@@ -54,6 +54,49 @@ async function get(url: string) {
 }
 
 test.describe('preload, refusal and fallback events', () => {
+  test('large Pages page: the remote stays in place without JavaScript (_document inlineSuspenseBoundaries), then hydrates', async ({
+    browser,
+    page,
+  }) => {
+    const url = `${HOST_PAGES}/mode-a/large`
+    const context = await browser.newContext({ javaScriptEnabled: false })
+    try {
+      const noJs = await context.newPage()
+      for (let request = 0; request < 2; request++) {
+        const response = await noJs.goto(url)
+        const html = (await response?.text()) ?? ''
+        if (DEV_WEBPACK && html.includes('data-nf-browser-only')) {
+          test.skip(true, 'next dev --webpack renders Mode A browser-only')
+        }
+        expect(html).toContain('href="/section-29"')
+        expect(html).not.toContain('<div hidden id="S:')
+        expect(html).not.toContain('$RC(')
+        await expect(
+          noJs.getByRole('link', { name: 'Section 29', exact: true })
+        ).toBeVisible()
+      }
+    } finally {
+      await context.close()
+    }
+
+    const errors: string[] = []
+    page.on('console', (m) => {
+      if (BAD.test(m.text())) errors.push(m.text())
+    })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.goto(url)
+    await expect(page.getByTestId('counter')).toHaveCount(1)
+    const button = page.getByTestId('counter-btn')
+    await expect(async () => {
+      await button.click()
+      await expect(button).not.toHaveText('count 1', { timeout: 500 })
+    }).toPass({ timeout: 15_000 })
+    await expect(button).toHaveText('count 2')
+    await expect(page.getByTestId('counter-text')).toHaveText(
+      'host=from-pages-host build=c1'
+    )
+    expect(errors).toEqual([])
+  })
   test('healthy Pages /mode-a: server-rendered, hydrates, interactive, no fallback event', async ({
     page,
   }) => {
