@@ -26,76 +26,88 @@ Decide a response's cache header from a typed preload result, and observe each l
 
 Each remote component renders inside its own Suspense boundary. With React 19.2 and later, the Pages Router can send a finished boundary in a hidden `<div>`, with an inline script that moves it into place. React does this when the boundary's HTML is over 500 bytes and the page exceeds its 12,800-byte `progressiveChunkSize`. The component is server-rendered and its HTML is in the response, but visitors and crawlers without JavaScript see its `fallback` instead, even after `ready`.
 
-The Pages Router doesn't stream, so holding content back gains nothing there. [vercel/next.js#98690](https://github.com/vercel/next.js/pull/98690) renders the Pages Router with `progressiveChunkSize: Infinity`, which keeps finished content inline ([#91806](https://github.com/vercel/next.js/issues/91806)). Until your Next.js release includes it, apply the same change to your installed `next`. This was tested with Next.js 16.4.6, in `next dev` and `next start`, with Turbopack and webpack.
+The Pages Router doesn't stream, so holding content back gains nothing there. There are three ways to keep the component in place.
 
-1. Save this script as `apply-next-98690.mjs`:
+**Move held-back content into place in `_document`.** `inlineSuspenseBoundaries` from `@next-federation/next/pages/server` does on the server what React's reveal script does in the browser. The page shows without JavaScript, skips React's reveal delay of up to 300 ms, and hydrates as before. If the HTML has anything it doesn't recognize, it returns it unchanged.
 
-   ```js
-   // Applies vercel/next.js#98690 to an installed `next`: the Pages Router renders
-   // with `progressiveChunkSize: Infinity`, so React keeps finished Suspense
-   // content inline instead of in a hidden <div> revealed by a script.
-   // Usage: node apply-next-98690.mjs <path to the next package>
-   import { readFileSync, writeFileSync } from 'node:fs'
-   import { join } from 'node:path'
+```tsx title="pages/_document.tsx"
+import Document from 'next/document'
+import type { DocumentContext, DocumentInitialProps } from 'next/document'
+import { inlineSuspenseBoundaries } from '@next-federation/next/pages/server'
 
-   const dir = process.argv[2]
-   if (!dir)
-     throw new Error('usage: node apply-next-98690.mjs <next package dir>')
+export default class MyDocument extends Document {
+  static override async getInitialProps(
+    ctx: DocumentContext
+  ): Promise<DocumentInitialProps> {
+    const initial = await Document.getInitialProps(ctx)
+    return { ...initial, html: inlineSuspenseBoundaries(initial.html) }
+  }
+}
+```
 
-   const FILES = [
-     'dist/server/render.js',
-     'dist/compiled/next-server/pages.runtime.dev.js',
-     'dist/compiled/next-server/pages.runtime.prod.js',
-     'dist/compiled/next-server/pages-turbo.runtime.dev.js',
-     'dist/compiled/next-server/pages-turbo.runtime.prod.js',
-   ]
-   const OPTION = 'progressiveChunkSize:1/0'
-   // renderToInitialFizzStream({ ReactDOMServer, element }): the page render.
-   const SHELL =
-     /(ReactDOMServer:\s*[\w$.]+(?:\(\))?,\s*element:\s*[\w$]+)(\s*\})/g
-   // renderToString(element): the _document and error renders.
-   const HELPER = /(\.renderToReadableStream\()([\w$]+)(\);)/g
+**Patch Next.js.** [vercel/next.js#98690](https://github.com/vercel/next.js/pull/98690) renders the Pages Router with `progressiveChunkSize: Infinity`, so React keeps finished content inline ([#91806](https://github.com/vercel/next.js/issues/91806)). Until your Next.js release includes it, apply the same change to your installed `next`. This was tested with Next.js 16.4.6, in `next dev` and `next start`, with Turbopack and webpack.
 
-   for (const file of FILES) {
-     const path = join(dir, file)
-     const source = readFileSync(path, 'utf8')
-     if (source.includes(OPTION)) {
-       console.log(`already patched: ${file}`)
-       continue
-     }
-     let shells = 0
-     const patched = source
-       .replace(SHELL, (_, call, end) => {
-         shells++
-         return `${call},streamOptions:{${OPTION}}${end}`
-       })
-       .replace(
-         HELPER,
-         (_, open, element, close) => `${open}${element},{${OPTION}}${close}`
-       )
-     if (shells !== 1) {
-       throw new Error(
-         `${file}: expected 1 Pages render call, found ${shells}. Is this Next 16?`
-       )
-     }
-     writeFileSync(path, patched)
-     console.log(`patched: ${file}`)
-   }
-   ```
+- On Next.js 16.4.6 with pnpm, copy [`next@16.4.6.patch`](https://github.com/tariqule/next-federation/blob/main/docs/patches/next@16.4.6.patch) to `patches/`, add `"pnpm": { "patchedDependencies": { "next@16.4.6": "patches/next@16.4.6.patch" } }` to your `package.json`, and run `pnpm install`.
+- On another version, save this script as `apply-next-98690.mjs`:
 
-2. With pnpm, patch `next` and commit the patch:
+  ```js
+  // Applies vercel/next.js#98690 to an installed `next`: the Pages Router renders
+  // with `progressiveChunkSize: Infinity`, so React keeps finished Suspense
+  // content inline instead of in a hidden <div> revealed by a script.
+  // Usage: node apply-next-98690.mjs <path to the next package>
+  import { readFileSync, writeFileSync } from 'node:fs'
+  import { join } from 'node:path'
 
-   ```sh
-   pnpm patch next
-   node apply-next-98690.mjs <folder printed by pnpm patch>
-   pnpm patch-commit <same folder>
-   ```
+  const dir = process.argv[2]
+  if (!dir)
+    throw new Error('usage: node apply-next-98690.mjs <next package dir>')
 
-   With npm or Yarn, run `node apply-next-98690.mjs node_modules/next`, then `npx patch-package next`.
+  const FILES = [
+    'dist/server/render.js',
+    'dist/compiled/next-server/pages.runtime.dev.js',
+    'dist/compiled/next-server/pages.runtime.prod.js',
+    'dist/compiled/next-server/pages-turbo.runtime.dev.js',
+    'dist/compiled/next-server/pages-turbo.runtime.prod.js',
+  ]
+  const OPTION = 'progressiveChunkSize:1/0'
+  // renderToInitialFizzStream({ ReactDOMServer, element }): the page render.
+  const SHELL =
+    /(ReactDOMServer:\s*[\w$.]+(?:\(\))?,\s*element:\s*[\w$]+)(\s*\})/g
+  // renderToString(element): the _document and error renders.
+  const HELPER = /(\.renderToReadableStream\()([\w$]+)(\);)/g
 
-The script stops if a file doesn't match, so run it again after each Next.js upgrade, and remove the patch once your release includes the fix. It changes the Pages Router only.
+  for (const file of FILES) {
+    const path = join(dir, file)
+    const source = readFileSync(path, 'utf8')
+    if (source.includes(OPTION)) {
+      console.log(`already patched: ${file}`)
+      continue
+    }
+    let shells = 0
+    const patched = source
+      .replace(SHELL, (_, call, end) => {
+        shells++
+        return `${call},streamOptions:{${OPTION}}${end}`
+      })
+      .replace(
+        HELPER,
+        (_, open, element, close) => `${open}${element},{${OPTION}}${close}`
+      )
+    if (shells !== 1) {
+      throw new Error(
+        `${file}: expected 1 Pages render call, found ${shells}. Is this Next 16?`
+      )
+    }
+    writeFileSync(path, patched)
+    console.log(`patched: ${file}`)
+  }
+  ```
 
-If you can't patch Next.js, give the component a `fallback` the host renders from its own data, such as plain navigation links. Visitors without JavaScript see that fallback, and the remote component replaces it once the page's script runs.
+  Then run `pnpm patch next`, run `node apply-next-98690.mjs <folder printed by pnpm patch>`, and run `pnpm patch-commit <same folder>`. With npm or Yarn, run `node apply-next-98690.mjs node_modules/next`, then `npx patch-package next`.
+
+The script stops if a file doesn't match. Run it again after each Next.js upgrade, and remove the patch once your release includes the fix.
+
+**Use a host-rendered fallback.** Give the component a `fallback` the host renders from its own data, such as plain navigation links. Visitors without JavaScript see that fallback instead of the remote's own HTML.
 
 ## Listen to component events
 
