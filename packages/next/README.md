@@ -39,16 +39,16 @@ export default function Page() {
 
 No root entry. Import from one of these.
 
-| Entry                                    | Exports                                                                                                           |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `@next-federation/next/config`           | `withNextFederation`                                                                                              |
-| `@next-federation/next/server`           | `createIslands`, `getComponentDescriptor` (App Router, server only)                                               |
-| `@next-federation/next/routes`           | `createFederationRoutes`                                                                                          |
-| `@next-federation/next/components`       | `createRemoteComponent`, `loadRemoteModule`, `preloadRemoteComponent`, `registerSharedModules`, `COMPONENT_EVENT` |
-| `@next-federation/next/pages`            | `RemoteIsland`                                                                                                    |
-| `@next-federation/next/pages/server`     | `createPagesIslands`, `createFederationApiHandler`, `getComponentDescriptor`, `preloadRemoteComponent`            |
-| `@next-federation/next/pages/components` | Same as `/components`, for the Pages Router                                                                       |
-| `nf-types` (bin)                         | Downloads remote component prop types                                                                             |
+| Entry                                    | Exports                                                                                                                            |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `@next-federation/next/config`           | `withNextFederation`                                                                                                               |
+| `@next-federation/next/server`           | `createIslands`, `getComponentDescriptor` (App Router, server only)                                                                |
+| `@next-federation/next/routes`           | `createFederationRoutes`                                                                                                           |
+| `@next-federation/next/components`       | `createRemoteComponent`, `loadRemoteModule`, `preloadRemoteComponent`, `registerSharedModules`, `COMPONENT_EVENT`                  |
+| `@next-federation/next/pages`            | `RemoteIsland`                                                                                                                     |
+| `@next-federation/next/pages/server`     | `createPagesIslands`, `createFederationApiHandler`, `getComponentDescriptor`, `preloadRemoteComponent`, `inlineSuspenseBoundaries` |
+| `@next-federation/next/pages/components` | Same as `/components`, for the Pages Router                                                                                        |
+| `nf-types` (bin)                         | Downloads remote component prop types                                                                                              |
 
 ## API
 
@@ -211,6 +211,10 @@ import { getComponentDescriptor } from '@next-federation/next/server'
 const descriptor = await getComponentDescriptor(federation, 'shop')
 return <Cart descriptor={descriptor} items={3} /> // Cart: createRemoteComponent in a 'use client' file
 ```
+
+### inlineSuspenseBoundaries(html)
+
+From `/pages/server`. With React 19.2 and later, React can send a finished Suspense boundary over 500 bytes in a hidden `<div>` on a large page, so a server-rendered remote component is invisible without JavaScript. This moves that content into place and removes React's reveal scripts. Call it on the `html` of `Document.getInitialProps` in `pages/_document`. HTML it doesn't recognize is returned unchanged. See [Keep server-rendered components visible without JavaScript](https://github.com/tariqule/next-federation/blob/main/docs/guides/remote-components/preload-and-events.mdx#keep-server-rendered-components-visible-without-javascript).
 
 ### createRemoteComponent and the other components exports
 
