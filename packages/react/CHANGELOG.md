@@ -1,5 +1,13 @@
 # @next-federation/react
 
+## 0.4.0
+
+### Patch Changes
+
+- @next-federation/protocol@0.4.0
+  - @next-federation/router@0.4.0
+  - @next-federation/sdk@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes

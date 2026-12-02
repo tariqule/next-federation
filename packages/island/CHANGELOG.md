@@ -1,5 +1,13 @@
 # @next-federation/island
 
+## 0.4.0
+
+### Patch Changes
+
+- @next-federation/protocol@0.4.0
+  - @next-federation/sdk@0.4.0
+  - @next-federation/server@0.4.0
+
 ## 0.3.0
 
 ### Patch Changes
