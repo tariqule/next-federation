@@ -1,5 +1,21 @@
 # @next-federation/sdk
 
+## 0.5.0
+
+### Minor Changes
+
+- acc7632: A remote component whose build does not list the requested expose in its signed descriptor is now refused with `NF-043` before any request, on the server and in the browser. It used to fail as a transient `NF-029` and was retried. The refusal holds until the host is given another build. Preload reports it as `refused`.
+- acc7632: `withNextFederation` now fails with `NF-044` when a Pages Router host on React 19.2 or later imports `@next-federation/next/pages/components` and its `pages/_document` doesn't call `inlineSuspenseBoundaries`. Without it, React can send a server-rendered remote component hidden until JavaScript runs. Pass `withNextFederation(config, { pagesDocumentCheck: false })` only when no page server-renders a remote component.
+- 2e94700: Add a strict, fail-closed descriptor policy for remote components.
+  
+  - `getComponentDescriptor(federation, remote, { strict: true })` (App Router and Pages Router) and `fetchStrictComponentDescriptor(federation, remote)` from `@next-federation/core/components` return `{ ok: true, descriptor }` only for a build fetched now (`no-store`) and verified for server rendering. Anything else is `{ ok: false, reason, code }`, with `reason` one of `network`, `http`, `parse`, `unsigned` or `bad-signature`. They never return a last known build, an unsigned build or a browser-only build.
+  - Both emit the descriptor event either way: `component:descriptor` with `outcome: 'ready'`, or `component:error` with `phase: 'descriptor'`, `outcome`, `reason`, `code` and `ms`.
+  - `fetchStrictComponentDescriptor` also runs in a browser, so an SPA can verify a descriptor before it loads anything.
+  - New error code `NF-042`: a build the strict policy refuses because it is not verified for server rendering.
+  - `fetchComponentDescriptor` failures now carry a `reason`.
+  
+  Default behavior is unchanged.
+
 ## 0.4.0
 
 No changes in this release.

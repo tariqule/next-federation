@@ -1,5 +1,36 @@
 # @next-federation/core
 
+## 0.5.0
+
+### Minor Changes
+
+- acc7632: Add `component:outcome`, one flat event to record against a host's budget: `{ remote, buildId, expose, env, outcome, reason, code, ms }`. A strict descriptor that fails reports `omit`. `preload(descriptor, { timeoutMs })` reports `ready`, `timeout`, `refused` or `omit`, and `recover` for the first ready one after an outcome that was not. A caller timeout still never cancels the shared load. Servers deliver it to `onEvent`, browsers as the `nf:component` event.
+- 5a49464: Make the remote components failure policy configurable per remote.
+  
+  - `components.failClosed: true` makes every `getComponentDescriptor` call for that remote fail closed, reading the descriptor as a plain call does (cached for `components.revalidate`, or no-store with `dynamic: true`), so static and ISR routes stay static. A plain call returns null when that read fails or the build isn't verified (without `cacheComponents`, the App Router's data cache keeps serving its last good descriptor during an outage; use `dynamic: true` or `{ strict: true }` to fail closed on every request), and reports the reason to `onEvent`. A per-call `strict` option still overrides it either way. Default `false`, so nothing changes until you set it.
+  - `components.failClosed: { reuseVerifiedSeconds }` (at most 60) keeps serving the build this process last verified after a network or HTTP failure only, never after a parse or signature failure. The result says `reused: true`.
+  - `components.ssr.refusalSeconds` sets how long the server keeps refusing a build whose code it refused, before checking it again (default 300). `'build'` keeps refusing until the host is given another build.
+- 2e94700: Add a strict, fail-closed descriptor policy for remote components.
+  
+  - `getComponentDescriptor(federation, remote, { strict: true })` (App Router and Pages Router) and `fetchStrictComponentDescriptor(federation, remote)` from `@next-federation/core/components` return `{ ok: true, descriptor }` only for a build fetched now (`no-store`) and verified for server rendering. Anything else is `{ ok: false, reason, code }`, with `reason` one of `network`, `http`, `parse`, `unsigned` or `bad-signature`. They never return a last known build, an unsigned build or a browser-only build.
+  - Both emit the descriptor event either way: `component:descriptor` with `outcome: 'ready'`, or `component:error` with `phase: 'descriptor'`, `outcome`, `reason`, `code` and `ms`.
+  - `fetchStrictComponentDescriptor` also runs in a browser, so an SPA can verify a descriptor before it loads anything.
+  - New error code `NF-042`: a build the strict policy refuses because it is not verified for server rendering.
+  - `fetchComponentDescriptor` failures now carry a `reason`.
+  
+  Default behavior is unchanged.
+
+### Patch Changes
+
+- Updated dependencies [acc7632]
+- Updated dependencies [acc7632]
+- Updated dependencies [5a49464]
+- Updated dependencies [acc7632]
+- Updated dependencies [acc7632]
+- Updated dependencies [2e94700]
+  - @next-federation/protocol@0.5.0
+  - @next-federation/sdk@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes

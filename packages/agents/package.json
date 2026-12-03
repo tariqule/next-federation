@@ -1,6 +1,6 @@
 {
   "name": "@next-federation/agents",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "AI agent setup for next-federation: a skill, version-matched docs, an MCP server and nf-doctor, installed into a project with one command.",
   "license": "MIT",
   "author": "tariqule",
