@@ -1,6 +1,19 @@
 import { logger } from '@next-federation/sdk'
 import type { NFErrorCode } from '@next-federation/sdk'
 
+/**
+ * Why a strict descriptor resolution failed. `network`, `http` and `parse`:
+ * the descriptor could not be read. `unsigned`: it is not signed or pinned
+ * for this host, or the host cannot render it on the server. `bad-signature`:
+ * it failed verification (signature, digest, fields, build time, origin).
+ */
+export type StrictDescriptorReason =
+  | 'network'
+  | 'http'
+  | 'parse'
+  | 'unsigned'
+  | 'bad-signature'
+
 export type FederationEvent =
   | {
       type: 'island:fetch'
@@ -27,6 +40,8 @@ export type FederationEvent =
       /** The host may server-render this build (verified). */
       ssr: boolean
       ms: number
+      /** `ready` for a strict resolution (`fetchStrictComponentDescriptor`). */
+      outcome?: 'ready'
     }
   | {
       /** A remote component module loaded (server-side, routed by descriptor). */
@@ -52,6 +67,8 @@ export type FederationEvent =
       error?: unknown
       phase?: 'descriptor' | 'load' | 'render'
       outcome?: 'ready' | 'browser-only' | 'refused' | 'failed' | 'fallback'
+      /** Why a strict descriptor resolution failed (`phase: 'descriptor'`). */
+      reason?: StrictDescriptorReason
     }
   | {
       /**

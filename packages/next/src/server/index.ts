@@ -7,4 +7,6 @@ export { getComponentDescriptor } from './get-component-descriptor.ts'
 export type {
   ComponentDescriptorOptions,
   RemoteComponentDescriptor,
+  StrictComponentDescriptorResult,
+  StrictDescriptorReason,
 } from './component-descriptor.ts'

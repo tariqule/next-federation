@@ -111,6 +111,43 @@ export const getServerSideProps: GetServerSideProps = async ({ res }) => {
 
 Next sets `no-store` on `getServerSideProps` pages by default, so a ready response sets its own `Cache-Control`. `getStaticProps`, ISR and cached static shells must not use a request timeout to decide what gets stored.
 
+### Fail closed with the strict policy
+
+By default, `getComponentDescriptor` keeps serving the last build it verified when a later fetch fails, and hands out an unsigned build for the browser to render. With `{ strict: true }` it returns a build only when this request fetched it (`no-store`) and the host verified it for server rendering. Anything else is a typed failure, and the descriptor event fires either way.
+
+```tsx title="pages/catalog.tsx"
+export const getServerSideProps: GetServerSideProps = async ({ res }) => {
+  const result = await getComponentDescriptor(federation, 'navigation', {
+    strict: true,
+  })
+  if (!result.ok) {
+    // result.reason: 'network' | 'http' | 'parse' | 'unsigned' | 'bad-signature'
+    res.setHeader('Cache-Control', 'no-store')
+    return { props: { navigation: null } }
+  }
+  const status = await Navigation.preload(result.descriptor, {
+    timeoutMs: 1500,
+  })
+  if (status.state !== 'ready') {
+    res.setHeader('Cache-Control', 'no-store')
+    return { props: { navigation: null } }
+  }
+  return { props: { navigation: result.descriptor } }
+}
+```
+
+| `reason`        | `code`   | Meaning                                                                                                    |
+| --------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
+| `network`       | `NF-029` | The request failed or timed out.                                                                           |
+| `http`          | `NF-029` | The remote answered an HTTP error (`status`).                                                              |
+| `parse`         | `NF-029` | The body is not a v1 descriptor, or is too large.                                                          |
+| `unsigned`      | `NF-042` | The build is not signed or pinned for this host, or the host cannot render it on the server.               |
+| `bad-signature` | `NF-027` | Verification failed (signature, digest, fields, build time), or the build is on another origin (`NF-005`). |
+
+On success, `component:descriptor` fires with `outcome: 'ready'`. On failure, `component:error` fires with `phase: 'descriptor'`, `outcome` (`refused` or `failed`), `reason`, `code` and `ms`. The App Router entry takes `{ strict: true }` too, and its fetch makes the route render per request.
+
+An SPA calls `fetchStrictComponentDescriptor(federation, remote)` from `@next-federation/core/components` with the same result and events. The host's `components.ssr.publicKeys` are built into the app.
+
 <Callout>
   **Good to know:** A host with both `app/` and `pages/` routes uses each
   router's own entry on its own routes. Links between the routers reload the

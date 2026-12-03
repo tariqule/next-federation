@@ -13,11 +13,13 @@ import { CompactSign, importJWK } from 'jose'
 import type { JWK } from 'jose'
 import {
   fetchComponentDescriptor,
+  fetchStrictComponentDescriptor,
   readBodyLimited,
   verifyComponentDescriptor,
   verifyDescriptorTrust,
 } from '../src/components.ts'
 import { defineFederation } from '../src/config.ts'
+import type { FederationEvent } from '../src/events.ts'
 
 const ORIGIN = 'https://remote.example'
 const BASE = `${ORIGIN}/b/c1/`
@@ -862,4 +864,132 @@ test('an `events` routing key on the served file changes neither signature nor p
     events: 'abc.0',
   } as never)
   expect(ok.trust).toBe('pinned')
+})
+
+describe('fetchStrictComponentDescriptor', () => {
+  const { priv, pub } = keyPair('k1')
+  const setup = (components: Record<string, unknown>) => {
+    const events: FederationEvent[] = []
+    const federation = defineFederation({
+      remotes: { components: { origin: ORIGIN, components } as never },
+      onEvent: (event) => events.push(event),
+    })
+    return { federation, events }
+  }
+  const serve = (respond: () => Response | Promise<Response>) => {
+    const seen: RequestInit[] = []
+    const fetch = (async (_url: string, init?: RequestInit) => {
+      seen.push(init ?? {})
+      return respond()
+    }) as typeof globalThis.fetch
+    return { fetch, seen }
+  }
+  const quiet = () => rs.spyOn(console, 'error').mockImplementation(() => {})
+
+  test('a signed build: ok, fetched no-store without cookies, and reported ready', async () => {
+    const { federation, events } = setup({ ssr: { publicKeys: [pub] } })
+    const signed = await file(payload, await sign(payload, priv))
+    const { fetch, seen } = serve(() => okResponse(signed))
+    const result = await fetchStrictComponentDescriptor(
+      federation,
+      'components',
+      { fetch }
+    )
+    expect(result.ok && result.descriptor.ssr).toEqual(payload.ssr)
+    expect(seen[0]).toMatchObject({ cache: 'no-store', credentials: 'omit' })
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: 'component:descriptor',
+        buildId: 'c1',
+        outcome: 'ready',
+      }),
+    ])
+  })
+
+  test.each([
+    ['network', () => Promise.reject(new TypeError('fetch failed')), 'NF-029'],
+    ['http', () => new Response('down', { status: 503 }), 'NF-029'],
+    ['parse', () => new Response('not json'), 'NF-029'],
+  ] as const)(
+    '%s failure: a typed result and a failed event',
+    async (reason, respond, code) => {
+      quiet()
+      const { federation, events } = setup({ ssr: { publicKeys: [pub] } })
+      const result = await fetchStrictComponentDescriptor(
+        federation,
+        'components',
+        serve(respond)
+      )
+      expect(result).toMatchObject({ ok: false, reason, code })
+      expect(events).toEqual([
+        expect.objectContaining({
+          type: 'component:error',
+          phase: 'descriptor',
+          outcome: 'failed',
+          reason,
+          code,
+        }),
+      ])
+      if (reason === 'http') expect(result).toMatchObject({ status: 503 })
+    }
+  )
+
+  test('an unsigned build is refused with NF-042, not handed out browser-only', async () => {
+    quiet()
+    const { federation, events } = setup({ ssr: { publicKeys: [pub] } })
+    const unsigned = await file()
+    const result = await fetchStrictComponentDescriptor(
+      federation,
+      'components',
+      serve(() => okResponse(unsigned))
+    )
+    expect(result).toMatchObject({
+      ok: false,
+      reason: 'unsigned',
+      code: 'NF-042',
+      buildId: 'c1',
+    })
+    expect(events[0]).toMatchObject({
+      type: 'component:error',
+      outcome: 'refused',
+      reason: 'unsigned',
+    })
+  })
+
+  test('a host with no trust policy for the remote refuses every build (NF-042)', async () => {
+    quiet()
+    const { federation } = setup({})
+    const signed = await file(payload, await sign(payload, priv))
+    const result = await fetchStrictComponentDescriptor(
+      federation,
+      'components',
+      serve(() => okResponse(signed))
+    )
+    expect(result).toMatchObject({
+      ok: false,
+      reason: 'unsigned',
+      code: 'NF-042',
+    })
+  })
+
+  test('a build signed by another key is a bad signature (NF-027)', async () => {
+    quiet()
+    const { federation, events } = setup({ ssr: { publicKeys: [pub] } })
+    const forged = await file(payload, await sign(payload, keyPair('k1').priv))
+    const result = await fetchStrictComponentDescriptor(
+      federation,
+      'components',
+      serve(() => okResponse(forged))
+    )
+    expect(result).toMatchObject({
+      ok: false,
+      reason: 'bad-signature',
+      code: 'NF-027',
+      buildId: 'c1',
+    })
+    expect(events[0]).toMatchObject({
+      outcome: 'refused',
+      reason: 'bad-signature',
+    })
+  })
 })

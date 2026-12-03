@@ -54,6 +54,48 @@ async function get(url: string) {
 }
 
 test.describe('preload, refusal and fallback events', () => {
+  test('strict descriptor (Pages): a signed build renders on the server, an unsigned or unreachable remote is omitted with a typed reason and an event', async () => {
+    const server = await get(`${HOST_PAGES}/mode-a/strict?remote=components`)
+    expect(server.body).toContain('data-testid="strict-failure">none')
+    if (!(DEV_WEBPACK && server.body.includes('data-nf-browser-only'))) {
+      expect(server.body).toContain('host=from-pages-host build=c1')
+    }
+    await serverEvents(true)
+
+    const unsigned = await get(`${HOST_PAGES}/mode-a/strict?remote=unsigned`)
+    expect(unsigned.body).toContain(
+      'data-testid="strict-failure">unsigned NF-042'
+    )
+    expect(unsigned.body).not.toContain('data-testid="counter"')
+    expect(unsigned.cacheControl).toContain('no-store')
+
+    const down = await get(`${HOST_PAGES}/mode-a/strict?remote=down`)
+    expect(down.body).toMatch(
+      /data-testid="strict-failure">(network|http) NF-029/
+    )
+    expect(down.body).not.toContain('data-testid="counter"')
+
+    const events = (await serverEvents()) as Array<
+      ServerEvent & { phase?: string; outcome?: string }
+    >
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'component:error',
+        remote: 'unsigned',
+        phase: 'descriptor',
+        outcome: 'refused',
+        reason: 'unsigned',
+      })
+    )
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'component:error',
+        remote: 'down',
+        phase: 'descriptor',
+        outcome: 'failed',
+      })
+    )
+  })
   test('large Pages page: the remote stays in place without JavaScript (_document inlineSuspenseBoundaries), then hydrates', async ({
     browser,
     page,

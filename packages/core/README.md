@@ -23,11 +23,11 @@ federation.target('shop') // { remote, origin, allowedOrigins, timeoutMs: 3000, 
 
 ## Entry points
 
-| Entry                              | Exports                                                                                                  |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `@next-federation/core`            | `defineFederation`, `fetchIsland`, `islandTags`, `eventFor`, `islandFailureDetail`, `MAX_ENVELOPE_BYTES` |
-| `@next-federation/core/identity`   | `generateSigningKey`, `publicJwks`, `validateIdentity`, `mintIslandToken`, `identityKey` (server only)   |
-| `@next-federation/core/components` | `fetchComponentDescriptor`, `verifyComponentDescriptor`, `fetchVerifiedComponentDescriptor`              |
+| Entry                              | Exports                                                                                                                       |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `@next-federation/core`            | `defineFederation`, `fetchIsland`, `islandTags`, `eventFor`, `islandFailureDetail`, `MAX_ENVELOPE_BYTES`                      |
+| `@next-federation/core/identity`   | `generateSigningKey`, `publicJwks`, `validateIdentity`, `mintIslandToken`, `identityKey` (server only)                        |
+| `@next-federation/core/components` | `fetchComponentDescriptor`, `verifyComponentDescriptor`, `fetchVerifiedComponentDescriptor`, `fetchStrictComponentDescriptor` |
 
 ## API
 
@@ -127,11 +127,12 @@ Import from `@next-federation/core/identity`. Server only.
 
 Import from `@next-federation/core/components`.
 
-| Export                                                | Description                                         |
-| ----------------------------------------------------- | --------------------------------------------------- |
-| `fetchComponentDescriptor(target, { init? })`         | Fetches a build descriptor (`NF-029`, `NF-005`).    |
-| `verifyComponentDescriptor(target, file)`             | Keeps `ssr` only for a signed or pinned descriptor. |
-| `fetchVerifiedComponentDescriptor(target, { init? })` | Does both. Failure is browser-only (`NF-028`).      |
+| Export                                                | Description                                                                                                                                                                                                                         |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fetchComponentDescriptor(target, { init? })`         | Fetches a build descriptor (`NF-029`, `NF-005`).                                                                                                                                                                                    |
+| `verifyComponentDescriptor(target, file)`             | Keeps `ssr` only for a signed or pinned descriptor.                                                                                                                                                                                 |
+| `fetchVerifiedComponentDescriptor(target, { init? })` | Does both. Failure is browser-only (`NF-028`).                                                                                                                                                                                      |
+| `fetchStrictComponentDescriptor(federation, remote)`  | Fails closed: `{ ok: true, descriptor }` only for a build fetched now (`no-store`) and verified for server rendering, else `{ ok: false, reason, code }`. Emits the descriptor event either way. Runs on a server and in a browser. |
 
 ## Learn more
 
