@@ -472,7 +472,16 @@ export async function fetchVerifiedComponentDescriptor(
 const MAX_MANIFEST_BYTES = 10 * 1024 * 1024
 
 export type StrictComponentDescriptorResult =
-  | { ok: true; descriptor: RemoteComponentDescriptor; ms: number }
+  | {
+      ok: true
+      descriptor: RemoteComponentDescriptor
+      ms: number
+      /**
+       * Set when this request failed in transport and the host serves the
+       * build it last verified (`failClosed.reuseVerifiedSeconds`).
+       */
+      reused?: true
+    }
   | {
       ok: false
       reason: StrictDescriptorReason
@@ -505,7 +514,10 @@ export async function fetchStrictComponentDescriptor(
     init: { cache: 'no-store' },
   })
   const result = strictResult(remote, fetched)
+  let verified = lastVerified.get(federation)
   if (result.ok) {
+    if (!verified) lastVerified.set(federation, (verified = new Map()))
+    verified.set(remote, { descriptor: result.descriptor, at: nowSeconds() })
     federation.emit({
       type: 'component:descriptor',
       remote,
@@ -516,9 +528,34 @@ export async function fetchStrictComponentDescriptor(
     })
     return result
   }
+  // Opt-in: a transport failure does not prove the pointer moved, so serve
+  // the build this process verified, for a bounded time. Never after a
+  // parse or signature failure.
+  const reuseFor = target.failClosed?.reuseVerifiedSeconds ?? 0
+  const last = verified?.get(remote)
+  if (
+    reuseFor > 0 &&
+    (result.reason === 'network' || result.reason === 'http') &&
+    last &&
+    nowSeconds() - last.at <= reuseFor
+  ) {
+    reportStrictFailure(federation, remote, result, { omitted: false })
+    return {
+      ok: true,
+      descriptor: last.descriptor,
+      ms: result.ms,
+      reused: true,
+    }
+  }
   reportStrictFailure(federation, remote, result)
   return result
 }
+
+/** Per federation, per remote: the build the strict policy last verified, and when. */
+const lastVerified = new WeakMap<
+  Federation,
+  Map<string, { descriptor: RemoteComponentDescriptor; at: number }>
+>()
 
 /**
  * Logs a strict failure and emits `component:error` (`phase: 'descriptor'`)
@@ -530,9 +567,17 @@ export async function fetchStrictComponentDescriptor(
 export function reportStrictFailure(
   federation: Federation,
   remote: string,
-  result: Extract<StrictComponentDescriptorResult, { ok: false }>
+  result: Extract<StrictComponentDescriptorResult, { ok: false }>,
+  { omitted = true }: { omitted?: boolean } = {}
 ): void {
-  logger.error(result.code, result.detail)
+  if (!omitted) {
+    logger.warn(
+      result.code,
+      `${result.detail} Serving the build verified last (failClosed.reuseVerifiedSeconds).`
+    )
+  } else {
+    logger.error(result.code, result.detail)
+  }
   federation.emit({
     type: 'component:error',
     remote,
@@ -547,6 +592,7 @@ export function reportStrictFailure(
     ...(result.status === undefined ? {} : { status: result.status }),
     ...(result.buildId === undefined ? {} : { buildId: result.buildId }),
   })
+  if (!omitted) return
   const outcome: ComponentOutcomeEvent = {
     type: 'component:outcome',
     remote,

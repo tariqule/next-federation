@@ -59,13 +59,14 @@ Validates `config` and returns a `Federation`. Invalid config throws `NF-002`.
 
 `RemoteComponentsConfig`:
 
-| Option       | Type                                                                     | Default                         | Description                       |
-| ------------ | ------------------------------------------------------------------------ | ------------------------------- | --------------------------------- |
-| `descriptor` | `string`                                                                 | `${origin}/_nf/components.json` | The descriptor URL.               |
-| `revalidate` | `number`                                                                 | `islands.revalidate`            | Seconds the descriptor is cached. |
-| `maxBuilds`  | `number`                                                                 | `5`                             | Distinct builds kept loaded.      |
-| `name`       | `string`                                                                 | none                            | Expected container name.          |
-| `ssr`        | `false` or `{ publicKeys?, pinned?, integrity?: 'unsafe-dev', maxAge? }` | browser only                    | How a build is verified for SSR.  |
+| Option       | Type                                                                                      | Default                         | Description                                                                                                                                                                        |
+| ------------ | ----------------------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `descriptor` | `string`                                                                                  | `${origin}/_nf/components.json` | The descriptor URL.                                                                                                                                                                |
+| `revalidate` | `number`                                                                                  | `islands.revalidate`            | Seconds the descriptor is cached.                                                                                                                                                  |
+| `maxBuilds`  | `number`                                                                                  | `5`                             | Distinct builds kept loaded.                                                                                                                                                       |
+| `name`       | `string`                                                                                  | none                            | Expected container name.                                                                                                                                                           |
+| `ssr`        | `false` or `{ publicKeys?, pinned?, integrity?: 'unsafe-dev', maxAge?, refusalSeconds? }` | browser only                    | How a build is verified for SSR. `refusalSeconds` (default 300, or `'build'`) is how long the server keeps refusing a build it refused.                                            |
+| `failClosed` | `boolean` or `{ reuseVerifiedSeconds? }`                                                  | `false`                         | `true`: every `getComponentDescriptor` call for this remote fails closed. `reuseVerifiedSeconds` (at most 60) serves the last verified build after a network or HTTP failure only. |
 
 ```ts
 remotes: {

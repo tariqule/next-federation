@@ -328,3 +328,62 @@ describe('getComponentDescriptor({ strict: true }) (Pages Router)', () => {
     })
   })
 })
+
+describe('components.failClosed (config)', () => {
+  const closed = (failClosed: unknown) =>
+    defineFederation({
+      remotes: {
+        components: {
+          origin: ORIGIN,
+          components: {
+            ssr: { publicKeys: [pub as never] },
+            failClosed: failClosed as never,
+          },
+        },
+      },
+      onEvent: (e) => events.push(e),
+    })
+
+  test('a plain call fails closed (null after a good load), unless the call passes strict: false', async () => {
+    rs.spyOn(console, 'error').mockImplementation(() => {})
+    rs.spyOn(console, 'warn').mockImplementation(() => {})
+    const host = closed(true)
+    respond = async () => new Response(JSON.stringify(await signedFile('f1')))
+    expect(await getPagesDescriptor(host, 'components')).toMatchObject({
+      buildId: 'f1',
+    })
+    expect(calls.at(-1)![1]).toMatchObject({ cache: 'no-store' })
+    // Fail open once, so this call has a last known build to fall back to.
+    await getPagesDescriptor(host, 'components', { strict: false })
+    respond = () => new Response('down', { status: 503 })
+    expect(await getPagesDescriptor(host, 'components')).toBeNull()
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'component:outcome', outcome: 'omit' })
+    )
+    expect(
+      await getPagesDescriptor(host, 'components', { strict: false })
+    ).toMatchObject({ buildId: 'f1' })
+  })
+
+  test('reuseVerifiedSeconds serves the verified build after a transport failure only, within the window', async () => {
+    rs.spyOn(console, 'error').mockImplementation(() => {})
+    rs.spyOn(console, 'warn').mockImplementation(() => {})
+    const host = closed({ reuseVerifiedSeconds: 30 })
+    respond = async () => new Response(JSON.stringify(await signedFile('f2')))
+    await getPagesDescriptor(host, 'components', { strict: true })
+    respond = () => new Response('down', { status: 503 })
+    expect(
+      await getPagesDescriptor(host, 'components', { strict: true })
+    ).toMatchObject({ ok: true, reused: true, descriptor: { buildId: 'f2' } })
+    respond = () => new Response('not json')
+    expect(
+      await getPagesDescriptor(host, 'components', { strict: true })
+    ).toMatchObject({ ok: false, reason: 'parse' })
+    respond = () => new Response('down', { status: 503 })
+    const now = performance.now()
+    rs.spyOn(performance, 'now').mockReturnValue(now + 31_000)
+    expect(
+      await getPagesDescriptor(host, 'components', { strict: true })
+    ).toMatchObject({ ok: false, reason: 'http' })
+  })
+})

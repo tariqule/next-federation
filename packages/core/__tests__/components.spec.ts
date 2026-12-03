@@ -102,7 +102,14 @@ test('a remote gets a components target with defaults', () => {
     revalidate: 60,
     maxBuilds: 5,
     name: null,
-    ssr: { publicKeys: [], pinned: {}, unsafeDev: false, maxAgeSeconds: null },
+    ssr: {
+      publicKeys: [],
+      pinned: {},
+      unsafeDev: false,
+      maxAgeSeconds: null,
+      refusalSeconds: 300,
+    },
+    failClosed: null,
   })
   expect(federationWith({ ssr: false }).componentTarget('components').ssr).toBe(
     null
@@ -406,6 +413,7 @@ describe('fix round 1', () => {
       pinned: {},
       unsafeDev: false,
       maxAgeSeconds: 3600,
+      refusalSeconds: 300,
       name: 'components',
       allowedOrigins: [ORIGIN],
     })
@@ -419,6 +427,7 @@ describe('fix round 1', () => {
         pinned: {},
         unsafeDev: false,
         maxAgeSeconds: null,
+        refusalSeconds: 300,
         name: null,
         allowedOrigins: [ORIGIN],
       },

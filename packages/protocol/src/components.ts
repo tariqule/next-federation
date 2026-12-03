@@ -205,6 +205,11 @@ export type ComponentTrustPolicy = {
   unsafeDev: boolean
   /** Seconds a signed build stays acceptable after its `iat`; null: no bound. */
   maxAgeSeconds: number | null
+  /**
+   * Seconds a server refusal of a build lasts (default REFUSAL_TTL_MS);
+   * null: until the host is given another build.
+   */
+  refusalSeconds?: number | null
   /** The expected container name; null: any. */
   name: string | null
   /** Origins a build of this remote may be served from. */

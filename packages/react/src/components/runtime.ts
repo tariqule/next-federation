@@ -739,6 +739,13 @@ export function createComponentRuntime(deps: RuntimeDeps): ComponentRuntime {
       d.refused?.code ?? liveRefusal(refusalStore(), d.remote, d.base, now())
     )
   }
+  // The host's `components.ssr.refusalSeconds` for this remote, if it set one.
+  function refusalTtl(remote: string): number {
+    const seconds =
+      componentTrustRegistry().trust.get(remote)?.[0]?.refusalSeconds
+    if (seconds === undefined) return refusalTtlMs
+    return seconds === null ? Number.POSITIVE_INFINITY : seconds * 1000
+  }
   function refuse(
     { remote, base }: Pick<RemoteComponentDescriptor, 'remote' | 'base'>,
     code: ComponentRefusalCode
@@ -762,7 +769,7 @@ export function createComponentRuntime(deps: RuntimeDeps): ComponentRuntime {
     builds.set(base, {
       code,
       at,
-      until: deps.isServer ? at + refusalTtlMs : Number.POSITIVE_INFINITY,
+      until: deps.isServer ? at + refusalTtl(remote) : Number.POSITIVE_INFINITY,
     })
     while (builds.size > MAX_REFUSED_PER_REMOTE) {
       builds.delete(builds.keys().next().value!)

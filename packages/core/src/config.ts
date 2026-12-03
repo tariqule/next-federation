@@ -1,6 +1,7 @@
 import {
   BUILD_ID_PATTERN,
   NAME_PATTERN,
+  REFUSAL_TTL_MS,
   SHA384_PATTERN,
   assertSecureUrl,
   componentTrustRegistry,
@@ -59,9 +60,26 @@ export type RemoteComponentsConfig = {
         integrity?: 'unsafe-dev'
         /** Seconds a signed build stays acceptable after its build time (`iat`). */
         maxAge?: number
+        /**
+         * How long the server keeps refusing a build whose code it refused
+         * (integrity, nested remotes), in seconds, before checking it again.
+         * `'build'`: until the host is given another build. Default 300.
+         */
+        refusalSeconds?: number | 'build'
       }
   /** The expected Module Federation container name; a descriptor naming another is refused. */
   name?: string
+  /**
+   * When the host cannot verify this remote's current build. `false`
+   * (default) fails open: `getComponentDescriptor` serves the last build it
+   * verified, and an unsigned build renders in the browser. `true` fails
+   * closed: every call resolves strictly (`{ strict: true }`), so a plain
+   * call returns null and the reason goes to `onEvent`. A per-call `strict`
+   * option overrides this. `reuseVerifiedSeconds` (at most 60) keeps
+   * serving the build this process last verified after a network or HTTP
+   * failure only, never after a parse or signature failure.
+   */
+  failClosed?: boolean | { reuseVerifiedSeconds?: number }
 }
 
 /** Plain, serializable description of a components remote: safe as a 'use cache' argument. */
@@ -80,7 +98,11 @@ export type ComponentTarget = {
     unsafeDev: boolean
     /** Seconds a signed build stays acceptable after its `iat`, or null. */
     maxAgeSeconds: number | null
+    /** Seconds a server refusal lasts; null: until the host gets another build. */
+    refusalSeconds: number | null
   }
+  /** Fail closed (see `RemoteComponentsConfig.failClosed`), or null to fail open. */
+  failClosed: null | { reuseVerifiedSeconds: number }
 }
 
 export type FederationConfig = {
@@ -232,6 +254,9 @@ function parseOrigin(
 }
 
 const DEFAULT_MAX_BUILDS = 5
+const DEFAULT_REFUSAL_SECONDS = REFUSAL_TTL_MS / 1000
+/** The longest `failClosed.reuseVerifiedSeconds`: a rollback reaches hosts within it. */
+const MAX_REUSE_VERIFIED_SECONDS = 60
 
 function parsePublicKey(value: unknown, key: string): ComponentPublicKey {
   if (
@@ -338,6 +363,16 @@ function parseComponents(
         )
       }
     }
+    let refusalSeconds: number | null = DEFAULT_REFUSAL_SECONDS
+    if (raw.refusalSeconds === 'build') {
+      refusalSeconds = null
+    } else if (raw.refusalSeconds !== undefined) {
+      refusalSeconds = parseNumber(
+        raw.refusalSeconds,
+        `${where}.ssr.refusalSeconds`,
+        0
+      )
+    }
     ssr = {
       publicKeys: keys.map((k: unknown, i: number) =>
         parsePublicKey(k, `${where}.ssr.publicKeys[${i}]`)
@@ -345,7 +380,28 @@ function parseComponents(
       pinned,
       unsafeDev,
       maxAgeSeconds,
+      refusalSeconds,
     }
+  }
+  let failClosed: ComponentTarget['failClosed'] = null
+  if (value.failClosed === true) {
+    failClosed = { reuseVerifiedSeconds: 0 }
+  } else if (isRecord(value.failClosed)) {
+    const reuse = parseNumber(
+      value.failClosed.reuseVerifiedSeconds,
+      `${where}.failClosed.reuseVerifiedSeconds`,
+      0
+    )
+    if (reuse > MAX_REUSE_VERIFIED_SECONDS) {
+      throw invalid(
+        `\`${where}.failClosed.reuseVerifiedSeconds\` must be at most ${MAX_REUSE_VERIFIED_SECONDS}: a longer reuse could keep a rolled-back build live.`
+      )
+    }
+    failClosed = { reuseVerifiedSeconds: reuse }
+  } else if (value.failClosed !== undefined && value.failClosed !== false) {
+    throw invalid(
+      `\`${where}.failClosed\` must be a boolean or { reuseVerifiedSeconds }.`
+    )
   }
   return {
     remote: ctx.remote,
@@ -360,6 +416,7 @@ function parseComponents(
     maxBuilds,
     name: parseContainerName(value.name, `${where}.name`),
     ssr,
+    failClosed,
   }
 }
 
@@ -383,6 +440,7 @@ function registerTrust(target: ComponentTarget): void {
     pinned: { ...target.ssr.pinned },
     unsafeDev: target.ssr.unsafeDev,
     maxAgeSeconds: target.ssr.maxAgeSeconds,
+    refusalSeconds: target.ssr.refusalSeconds,
     name: target.name,
     allowedOrigins: [...target.allowedOrigins],
   }

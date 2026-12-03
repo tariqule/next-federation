@@ -2008,6 +2008,44 @@ describe('NF-036 is per expose, never per build', () => {
     expect(instance.loads).toHaveLength(1)
   })
 
+  test("server: the remote's ssr.refusalSeconds sets how long a refusal lasts; 'build' (null) never expires", () => {
+    const trust = componentTrustRegistry().trust
+    const before = trust.get('components')
+    const policy = (refusalSeconds: number | null) =>
+      trust.set('components', [
+        {
+          publicKeys: [],
+          pinned: {},
+          unsafeDev: false,
+          maxAgeSeconds: null,
+          refusalSeconds,
+          name: null,
+          allowedOrigins: [],
+        },
+      ])
+    try {
+      policy(null)
+      const forever = setup()
+      const a = descriptor('ttl-a')
+      forever.runtime.refuse(a, 'NF-027')
+      forever.tick(365 * 24 * 3600 * 1000)
+      expect(forever.runtime.refusedBuild(a)).toBe('NF-027')
+      // Another build of the remote is not refused.
+      expect(forever.runtime.refusedBuild(descriptor('ttl-b'))).toBeUndefined()
+      policy(10)
+      const short = setup()
+      const c = descriptor('ttl-c')
+      short.runtime.refuse(c, 'NF-027')
+      short.tick(9_000)
+      expect(short.runtime.refusedBuild(c)).toBe('NF-027')
+      short.tick(1_000)
+      expect(short.runtime.refusedBuild(c)).toBeUndefined()
+    } finally {
+      if (before) trust.set('components', before)
+      else trust.delete('components')
+    }
+  })
+
   test('refuse() never records NF-036 for the build, on either side', () => {
     for (const isServer of [false, true]) {
       const { runtime } = setup({ isServer })
