@@ -7,7 +7,7 @@ By default, `getComponentDescriptor` keeps serving the last build it verified wh
 
 ## Turn it on for a remote
 
-Set `failClosed` once in the federation config, and every `getComponentDescriptor` call for that remote fails closed. A plain call returns `null` on any failure, and the reason goes to `onEvent`. It reads the descriptor as a plain call does, cached for `components.revalidate` (or `no-store` with `dynamic: true`), so a static or ISR page stays static.
+Set `failClosed` once in the federation config, and every `getComponentDescriptor` call for that remote fails closed. A plain call returns `null` when the read fails or the build isn't verified, and the reason goes to `onEvent`. It reads the descriptor as a plain call does, cached for `components.revalidate` (or `no-store` with `dynamic: true`), so a static or ISR page stays static. A cache can hide an outage: without `cacheComponents`, the App Router's data cache keeps serving its last good descriptor while the remote is down. To fail closed on every request, use `dynamic: true` or `{ strict: true }`, which render per request.
 
 ```ts title="federation.ts"
 remotes: {

@@ -1028,6 +1028,40 @@ describe('fetchStrictComponentDescriptor', () => {
     }
   })
 
+  test('reuseVerifiedSeconds counts from when the remote served the build (its Date header), not from a cache hit', async () => {
+    quiet()
+    rs.spyOn(console, 'warn').mockImplementation(() => {})
+    const signed = await file(payload, await sign(payload, priv))
+    const servedAt = (secondsAgo: number) => () =>
+      new Response(JSON.stringify(signed), {
+        headers: {
+          'content-type': 'application/json',
+          date: new Date(Date.now() - secondsAgo * 1000).toUTCString(),
+        },
+      })
+    const down = () => new Response('down', { status: 503 })
+    for (const [age, reused] of [
+      [5, true],
+      [100, false],
+    ] as const) {
+      const { federation } = setup({
+        ssr: { publicKeys: [pub] },
+        failClosed: { reuseVerifiedSeconds: 30 },
+      })
+      await fetchStrictComponentDescriptor(
+        federation,
+        'components',
+        serve(servedAt(age))
+      )
+      const result = await fetchStrictComponentDescriptor(
+        federation,
+        'components',
+        serve(down)
+      )
+      expect(result.ok && result.reused).toBe(reused ? true : false)
+    }
+  })
+
   test('a build signed by another key is a bad signature (NF-027)', async () => {
     quiet()
     const { federation, events } = setup({ ssr: { publicKeys: [pub] } })

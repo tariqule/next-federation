@@ -36,7 +36,17 @@ export type { RemoteComponentDescriptor, StrictDescriptorReason }
 export { readBodyLimited }
 
 export type ComponentDescriptorResult =
-  | { ok: true; file: ComponentDescriptorFile; ms: number }
+  | {
+      ok: true
+      file: ComponentDescriptorFile
+      ms: number
+      /**
+       * When the remote served this response, in seconds since the epoch: its
+       * `Date` header (never later than now). A host cache can hand back an
+       * old response; this says how old.
+       */
+      fetchedAt?: number
+    }
   | {
       ok: false
       code: 'NF-005' | 'NF-029'
@@ -105,6 +115,7 @@ export async function fetchComponentDescriptor(
   }, target.timeoutMs)
   let text: string
   let hint = ''
+  let fetchedAt = nowSeconds()
   try {
     const response = await doFetch(target.descriptorUrl, {
       ...options.init,
@@ -113,6 +124,10 @@ export async function fetchComponentDescriptor(
       signal: controller.signal,
     })
     if (notAComponentsRemote(response)) hint = NOT_A_COMPONENTS_REMOTE
+    const date = Date.parse(response.headers.get('date') ?? '')
+    if (Number.isFinite(date)) {
+      fetchedAt = Math.min(fetchedAt, Math.floor(date / 1000))
+    }
     if (!response.ok) {
       return fail(
         'NF-029',
@@ -179,7 +194,7 @@ export async function fetchComponentDescriptor(
       `Build "${file.buildId}" is served from ${new URL(file.base).origin}, outside remote "${target.remote}"'s origins.`
     )
   }
-  return { ok: true, file, ms: ms() }
+  return { ok: true, file, ms: ms(), fetchedAt }
 }
 
 export type VerifiedComponentDescriptor = {
@@ -448,7 +463,13 @@ export async function verifyDescriptorTrust(
 }
 
 export type VerifiedDescriptorResult =
-  | { ok: true; verified: VerifiedComponentDescriptor; ms: number }
+  | {
+      ok: true
+      verified: VerifiedComponentDescriptor
+      ms: number
+      /** When the remote served it (see `ComponentDescriptorResult`). */
+      fetchedAt?: number
+    }
   | Extract<ComponentDescriptorResult, { ok: false }>
 
 /**
@@ -468,6 +489,7 @@ export async function fetchVerifiedComponentDescriptor(
     ok: true,
     verified: await refuseUnloadableManifest(target, verified, options),
     ms: result.ms,
+    ...(result.fetchedAt === undefined ? {} : { fetchedAt: result.fetchedAt }),
   }
 }
 
@@ -537,6 +559,9 @@ export async function fetchStrictComponentDescriptor(
     {
       ok: true,
       ms: fetched.ms,
+      ...(fetched.fetchedAt === undefined
+        ? {}
+        : { fetchedAt: fetched.fetchedAt }),
       verified: trust.ok
         ? { descriptor: verified.descriptor, trust: trust.trust }
         : {
@@ -568,7 +593,14 @@ export function settleStrictComponentDescriptor(
   let verified = lastVerified.get(federation)
   if (result.ok) {
     if (!verified) lastVerified.set(federation, (verified = new Map()))
-    verified.set(remote, { descriptor: result.descriptor, at: nowSeconds() })
+    // When the remote last served it, not when a cache handed it back: the
+    // reuse window counts from a real fetch.
+    const at = (fetched.ok && fetched.fetchedAt) || nowSeconds()
+    // An older response than the one recorded (a cache hit) changes nothing.
+    const before = verified.get(remote)
+    if (!before || at >= before.at) {
+      verified.set(remote, { descriptor: result.descriptor, at })
+    }
     federation.emit({
       type: 'component:descriptor',
       remote,
