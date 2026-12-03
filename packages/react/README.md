@@ -102,20 +102,20 @@ Loads an exposed module of a remote build, cached per build.
 
 Starts loading a module early. It never rejects. Without `options` it resolves `void`. With `{ timeoutMs }` it resolves a `PreloadResult`, discriminated on `state`:
 
-| `state`         | Meaning                                                                             |
-| --------------- | ----------------------------------------------------------------------------------- |
-| `ready`         | The server loaded the module and its default export. React has not rendered it.     |
-| `browser-only`  | Policy permits the browser, and the server will not render it here. Has `code`.     |
-| `refused`       | Integrity, verification or a shared module (`NF-036`) failed. Has `code`.           |
-| `failed`        | A transient server load failure (`NF-029`), retried after the cooldown. Has `code`. |
-| `timeout`       | This caller stopped waiting. The shared load continues.                             |
-| `no-descriptor` | The descriptor was `null`.                                                          |
+| `state`         | Meaning                                                                                         |
+| --------------- | ----------------------------------------------------------------------------------------------- |
+| `ready`         | The server loaded the module and its default export. React has not rendered it.                 |
+| `browser-only`  | Policy permits the browser, and the server will not render it here. Has `code`.                 |
+| `refused`       | Integrity, verification, a shared module (`NF-036`) or a missing expose (`NF-043`). Has `code`. |
+| `failed`        | A transient server load failure (`NF-029`), retried after the cooldown. Has `code`.             |
+| `timeout`       | This caller stopped waiting. The shared load continues.                                         |
+| `no-descriptor` | The descriptor was `null`.                                                                      |
 
-Results carry `remote`, `buildId`, `expose` and `ms` (no `remote`, `buildId` or `expose` on `no-descriptor`). `timeoutMs` bounds only this caller. Above the runtime's load timeout the result is `failed`. A server preload is not callable from an App Router Server Component, and a request timeout must not decide what `getStaticProps`, ISR or a cached shell stores. See [Preload result and events](https://github.com/tariqule/next-federation/blob/main/docs/guides/remote-components/preload-and-events.mdx).
+Results carry `remote`, `buildId`, `expose` and `ms` (no `remote`, `buildId` or `expose` on `no-descriptor`). `timeoutMs` bounds only this caller. Above the runtime's load timeout the result is `failed`. With `timeoutMs`, it also emits `component:outcome` (`ready`, `recover`, `timeout`, `refused` or `omit`). A server preload is not callable from an App Router Server Component, and a request timeout must not decide what `getStaticProps`, ISR or a cached shell stores. See [Preload result and events](https://github.com/tariqule/next-federation/blob/main/docs/guides/remote-components/preload-and-events.mdx).
 
 ### fetchDescriptorInBrowser(url, options?)
 
-For SPA hosts. Fetches the current descriptor in the browser with `ssr: null`, or `null` when unreachable.
+For SPA hosts. Fetches the current descriptor in the browser with `ssr: null`, or `null` when unreachable. It does not check the signature: to verify before anything loads, use `fetchStrictComponentDescriptor` from `@next-federation/core/components` ([Fail closed](https://github.com/tariqule/next-federation/blob/main/docs/guides/remote-components/strict-descriptor.mdx)).
 
 | Option      | Type     | Default             | Description                |
 | ----------- | -------- | ------------------- | -------------------------- |
@@ -138,7 +138,7 @@ Gives remote links this host's router. Call it once at module scope. Without it,
 
 ### COMPONENT_EVENT
 
-`'nf:component'`, the `document` event for each load, failure and degraded render. Detail: `ComponentEvent` (`component:load`, `component:error`, `component:fallback`), with optional `phase` and `outcome`. `component:fallback` fires only for a degraded render, never the loading placeholder. A handler that switches over the type without a `default` branch needs a `component:fallback` case. See [Preload result and events](https://github.com/tariqule/next-federation/blob/main/docs/guides/remote-components/preload-and-events.mdx).
+`'nf:component'`, the `document` event for each load, failure and degraded render. Detail: `ComponentEvent` (`component:load`, `component:error`, `component:fallback`, `component:outcome`), with optional `phase` and `outcome`. `component:outcome` is the flat event to record against a budget: `ready`, `recover`, `timeout`, `refused` or `omit` from `preload(descriptor, { timeoutMs })` and the strict descriptor. `component:fallback` fires only for a degraded render, never the loading placeholder. A handler that switches over the type without a `default` branch needs a `component:fallback` case. See [Preload result and events](https://github.com/tariqule/next-federation/blob/main/docs/guides/remote-components/preload-and-events.mdx).
 
 ### provideHostReact()
 

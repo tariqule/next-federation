@@ -439,8 +439,24 @@ const b64url = (text: string): Uint8Array =>
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
   a.length === b.length && a.every((byte, i) => byte === b[i])
 
-/** True when one of `keys` verifies `jws` (ES256, `nf-components+jws`), as hosts check it. */
-async function signatureVerifies(jws: string, keys: JWK[]): Promise<boolean> {
+/** @internal True when the file's JWS signs exactly its canonical payload. */
+export function jwsSignsPayload(file: ComponentDescriptorFile): boolean {
+  const parts = (file.jws ?? '').split('.')
+  try {
+    return (
+      parts.length === 3 &&
+      sameBytes(b64url(parts[1]!), componentDescriptorBytes(file))
+    )
+  } catch {
+    return false
+  }
+}
+
+/** @internal True when one of `keys` verifies `jws` (ES256, `nf-components+jws`), as hosts check it. */
+export async function signatureVerifies(
+  jws: string,
+  keys: JWK[]
+): Promise<boolean> {
   let kid: string | undefined
   try {
     const header = decodeProtectedHeader(jws)
@@ -507,14 +523,7 @@ export async function verifyComponentsBuild(
   }
   let signature: VerifyResult['signature'] = 'unsigned'
   if (file.jws !== undefined) {
-    const parts = file.jws.split('.')
-    let signed: Uint8Array | null = null
-    try {
-      signed = parts.length === 3 ? b64url(parts[1]!) : null
-    } catch {
-      signed = null
-    }
-    if (!signed || !sameBytes(signed, componentDescriptorBytes(file))) {
+    if (!jwsSignsPayload(file)) {
       throw mismatch(
         `The JWS of ${COMPONENTS_DESCRIPTOR_FILE} signs another payload than the descriptor's: it was edited after it was signed.`
       )

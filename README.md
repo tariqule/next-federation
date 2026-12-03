@@ -71,17 +71,18 @@ More: [Caching](docs/guides/caching.mdx), [Identity](docs/guides/identity.mdx), 
 
 ## Packages
 
-| Package                                          | Purpose                                                                |
-| ------------------------------------------------ | ---------------------------------------------------------------------- |
-| [`@next-federation/sdk`](packages/sdk)           | Error codes and logger                                                 |
-| [`@next-federation/protocol`](packages/protocol) | Island protocol v1 types and codec                                     |
-| [`@next-federation/core`](packages/core)         | `defineFederation`, `fetchIsland`, identity tokens, descriptors        |
-| [`@next-federation/react`](packages/react)       | `IslandMount`, `FederationErrorBoundary`, `createRemoteComponent`      |
-| [`@next-federation/server`](packages/server)     | Island handler, identity verifier, `nf-serve`                          |
-| [`@next-federation/island`](packages/island)     | Remote-side runtime: `Link`, `Form`, `getIdentity`                     |
-| [`@next-federation/router`](packages/router)     | Internal router runtime; Rspack build helpers (`/build`)               |
-| [`@next-federation/vite`](packages/vite)         | Vite 8 plugins for island and components remotes                       |
-| [`@next-federation/next`](packages/next)         | Next.js adapter: `withNextFederation`, `RemoteIsland`, identity routes |
+| Package                                          | Purpose                                                                                          |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| [`@next-federation/sdk`](packages/sdk)           | Error codes and logger                                                                           |
+| [`@next-federation/protocol`](packages/protocol) | Island protocol v1 types and codec                                                               |
+| [`@next-federation/core`](packages/core)         | `defineFederation`, `fetchIsland`, identity tokens, descriptors                                  |
+| [`@next-federation/react`](packages/react)       | `IslandMount`, `FederationErrorBoundary`, `createRemoteComponent`                                |
+| [`@next-federation/server`](packages/server)     | Island handler, identity verifier, `nf-serve`                                                    |
+| [`@next-federation/island`](packages/island)     | Remote-side runtime: `Link`, `Form`, `getIdentity`                                               |
+| [`@next-federation/router`](packages/router)     | Internal router runtime; Rspack build helpers (`/build`)                                         |
+| [`@next-federation/vite`](packages/vite)         | Vite 8 plugins for island and components remotes                                                 |
+| [`@next-federation/next`](packages/next)         | Next.js adapter: `withNextFederation`, `RemoteIsland`, identity routes                           |
+| [`@next-federation/agents`](packages/agents)     | AI agent setup: skill, MCP server, `nf-doctor` (`npx -p @next-federation/agents nf-agents init`) |
 
 ## Status and compatibility
 

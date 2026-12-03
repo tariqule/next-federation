@@ -1,5 +1,6 @@
 import { logger } from '@next-federation/sdk'
 import type { NFErrorCode } from '@next-federation/sdk'
+import type { ComponentOutcomeEvent } from '@next-federation/protocol'
 
 /**
  * Why a strict descriptor resolution failed. `network`, `http` and `parse`:
@@ -86,6 +87,7 @@ export type FederationEvent =
       code?: NFErrorCode
       ms?: number
     }
+  | ComponentOutcomeEvent
 
 /**
  * Calls `onEvent` and never throws. A throwing handler is caught and logged

@@ -6,7 +6,10 @@
 // is what remotes get (they are built with React as host-provided).
 import * as MFRuntime from '@module-federation/runtime'
 import { createInstance } from '@module-federation/runtime'
-import { parseComponentDescriptorFile } from '@next-federation/protocol'
+import {
+  COMPONENT_EVENT,
+  parseComponentDescriptorFile,
+} from '@next-federation/protocol'
 import type { RemoteComponentDescriptor } from '@next-federation/protocol'
 import { navigationModule } from '@next-federation/router/host-navigation'
 import type { NavigationHooks } from '@next-federation/router/host-navigation'
@@ -43,8 +46,8 @@ export type {
   RemoteProps,
 } from './render.tsx'
 
-/** Name of the DOM event (on `document`) for every remote component load and failure. */
-export const COMPONENT_EVENT = 'nf:component'
+/** Name of the DOM event (on `document`) for every remote component event. */
+export { COMPONENT_EVENT }
 
 const isServer = typeof window === 'undefined'
 

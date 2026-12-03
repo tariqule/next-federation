@@ -554,6 +554,18 @@ importers:
         specifier: 8.3.8
         version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1)
 
+  packages/agents:
+    dependencies:
+      '@next-federation/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@next-federation/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@next-federation/server':
+        specifier: workspace:*
+        version: link:../server
+
   packages/core:
     dependencies:
       '@next-federation/protocol':

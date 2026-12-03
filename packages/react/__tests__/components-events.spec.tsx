@@ -6,6 +6,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { prerender } from 'react-dom/static'
 import { NFError } from '@next-federation/sdk'
+import { componentTrustRegistry } from '@next-federation/protocol'
 import type { RemoteComponentDescriptor } from '@next-federation/protocol'
 import { createBindings } from '../src/components/render.tsx'
 import type { BindingsRuntime } from '../src/components/render.tsx'
@@ -319,19 +320,46 @@ test("a failed load emits component:fallback reason 'failed' (its component:erro
   ])
 })
 
-test('a caller timeout emits nothing', async () => {
-  const pending = Object.assign(new Promise<RemoteModule>(() => {}), {
-    status: 'pending' as const,
-  }) as Thenable<RemoteModule>
+test('a caller timeout emits a timeout outcome, without cancelling the load; the next ready one is a recover', async () => {
+  componentTrustRegistry().outcomeDown?.clear()
+  let finish: (mod: RemoteModule) => void = () => {}
+  const pending = Object.assign(
+    new Promise<RemoteModule>((resolve) => (finish = resolve)),
+    { status: 'pending' as const }
+  ) as Thenable<RemoteModule>
   const { bindings, events } = bind(
-    fakeRuntime({ serverLoad: () => pending }),
+    fakeRuntime({
+      serverLoad: () => pending,
+      serverOutcome: () => ({ kind: 'loaded' }),
+    }),
     true
   )
   const result = await bindings.preloadRemoteComponent(descriptor, './Widget', {
     timeoutMs: 5,
   })
   expect(result.state).toBe('timeout')
-  expect(events).toEqual([])
+  expect(events).toEqual([
+    {
+      type: 'component:outcome',
+      ...id,
+      env: 'server',
+      outcome: 'timeout',
+      reason: 'timeout',
+      ms: expect.any(Number),
+    },
+  ])
+  // The shared load kept running and settles; the next preload is ready.
+  finish({ default: () => null } as never)
+  const ready = await bindings.preloadRemoteComponent(descriptor, './Widget', {
+    timeoutMs: 1000,
+  })
+  expect(ready.state).toBe('ready')
+  expect(events[1]).toMatchObject({ outcome: 'recover', ...id })
+  expect(events[1]).not.toHaveProperty('reason')
+  await bindings.preloadRemoteComponent(descriptor, './Widget', {
+    timeoutMs: 1000,
+  })
+  expect(events[2]).toMatchObject({ outcome: 'ready' })
 })
 
 test("server: an unverified (ssr null) build emits fallback 'browser-only'; a refused one emits 'refused'", async () => {

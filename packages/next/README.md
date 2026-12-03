@@ -52,7 +52,7 @@ No root entry. Import from one of these.
 
 ## API
 
-### withNextFederation(config)
+### withNextFederation(config, options?)
 
 Required in every Next host. Wraps a Next config object or `(phase, ctx) => config` function. Adapter entry points fail with `NF-017` without it.
 
@@ -60,7 +60,7 @@ Required in every Next host. Wraps a Next config object or `(phase, ctx) => conf
 export default withNextFederation({ basePath: '/shop' })
 ```
 
-It sets `env.NF_CACHE_MODEL`, `env.NF_BASE_PATH` and `env.NF_NEXT_VERSION`, aliases the internal `island-cache` entry for your cache model, and appends the package to `transpilePackages`. It throws `NF-002` when a `@next-federation/*` package is in `serverExternalPackages`.
+It sets `env.NF_CACHE_MODEL`, `env.NF_BASE_PATH` and `env.NF_NEXT_VERSION`, aliases the internal `island-cache` entry for your cache model, and appends the package to `transpilePackages`. It throws `NF-002` when a `@next-federation/*` package is in `serverExternalPackages`. On React 19.2 and later, it throws `NF-044` when the project imports `@next-federation/next/pages/components` and `pages/_document` doesn't call `inlineSuspenseBoundaries`. Pass `{ pagesDocumentCheck: false }` only when no page server-renders a remote component.
 
 ### createIslands(federation, options?)
 
@@ -199,12 +199,12 @@ Island scripts run in the host origin, so any island on the page can request a t
 
 ### getComponentDescriptor(federation, remote, options?)
 
-From `/server` (App Router) or `/pages/server`. Resolves and verifies the build of a components remote this render uses. Only a signed or pinned build keeps `ssr`; an unsigned build renders in the browser only (`NF-028`), and a bad signature is refused (`NF-027`). When the remote is down it returns the last known descriptor, or `null`.
+From `/server` (App Router) or `/pages/server`. Resolves and verifies the build of a components remote this render uses. Only a signed or pinned build keeps `ssr`; an unsigned build renders in the browser only (`NF-028`), and a bad signature is refused (`NF-027`). When the remote is down it returns the last known descriptor, or `null`. A remote with `components.failClosed` in its config fails closed instead: the call returns `null` when the read fails or the build isn't verified, and `onEvent` gets the reason. It still reads through the host's cache, which can hide an outage (without `cacheComponents`); `{ strict: true }` or `dynamic: true` fail closed on every request.
 
-| Option    | Type      | Default | Description                                                                                                                                                                                                                                                                                                                                 |
-| --------- | --------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dynamic` | `boolean` | `false` | Fetch on every request. With `cacheComponents`, use `<Suspense>`.                                                                                                                                                                                                                                                                           |
-| `strict`  | `boolean` | `false` | Fail closed: return `{ ok: true, descriptor }` only for a build fetched now (`no-store`) and verified for server rendering, else `{ ok: false, reason, code }`. Never the last known or a browser-only build. See [Fail closed](https://github.com/tariqule/next-federation/blob/main/docs/guides/remote-components/strict-descriptor.mdx). |
+| Option    | Type      | Default | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------- | --------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dynamic` | `boolean` | `false` | Fetch on every request. With `cacheComponents`, use `<Suspense>`.                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `strict`  | `boolean` | `false` | Fail closed: return `{ ok: true, descriptor }` only for a build fetched now (`no-store`) and verified for server rendering, else `{ ok: false, reason, code }`. Never the last known or a browser-only build. Without it, a remote with `components.failClosed` resolves strictly through the host's cache; `false` fails open for this call. See [Fail closed](https://github.com/tariqule/next-federation/blob/main/docs/guides/remote-components/strict-descriptor.mdx). |
 
 ```tsx title="app/cart.tsx"
 import { getComponentDescriptor } from '@next-federation/next/server'

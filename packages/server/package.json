@@ -64,7 +64,9 @@
     "@next-federation/core": "workspace:*"
   },
   "bin": {
+    "nf-check-compat": "./dist/node/check-compat-cli.js",
     "nf-describe": "./dist/node/describe-cli.js",
+    "nf-host-contract": "./dist/node/host-contract-cli.js",
     "nf-serve": "./dist/node/cli.js"
   }
 }

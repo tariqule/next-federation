@@ -95,6 +95,25 @@ test.describe('preload, refusal and fallback events', () => {
         outcome: 'failed',
       })
     )
+    // The stable outcome event the host records against its budget.
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'component:outcome',
+        remote: 'unsigned',
+        env: 'server',
+        outcome: 'omit',
+        reason: 'unsigned',
+        code: 'NF-042',
+      })
+    )
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'component:outcome',
+        remote: 'down',
+        outcome: 'omit',
+        code: 'NF-029',
+      })
+    )
   })
   test('large Pages page: the remote stays in place without JavaScript (_document inlineSuspenseBoundaries), then hydrates', async ({
     browser,

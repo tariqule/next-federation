@@ -143,6 +143,13 @@ workflow: once the check passes, tag it at the run's commit by hand as above.
 
 Check the current npm documentation on trusted publishers if a step above has changed.
 
+### Adding a package
+
+A new `@next-federation/*` package (for example `@next-federation/agents`, added in 0.5.0) does not
+exist on npm yet, so trusted publishing cannot publish it. Before the release that adds it, put a
+short-lived `NPM_TOKEN` back (step 2), publish, configure the package's trusted publisher (step 3),
+then remove the token again (step 4).
+
 ## Notes
 
 - Provenance is on (`NPM_CONFIG_PROVENANCE: true`). It needs a public repository, and the

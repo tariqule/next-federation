@@ -7,6 +7,8 @@ import type { ComponentTarget, Federation } from '@next-federation/core'
 import {
   fetchStrictComponentDescriptor,
   fetchVerifiedComponentDescriptor,
+  reportStrictFailure,
+  settleStrictComponentDescriptor,
 } from '@next-federation/core/components'
 import type {
   StrictComponentDescriptorResult,
@@ -36,9 +38,36 @@ export type ComponentDescriptorOptions = {
    * Fail closed: return `{ ok: true, descriptor }` only for a build fetched
    * now (`no-store`), signed or pinned for this host, that the server can
    * render; otherwise `{ ok: false, reason, code }`, never a last known or
-   * browser-only build. Emits a descriptor event either way.
+   * browser-only build. Emits a descriptor event either way. Without it,
+   * the remote's `components.failClosed` decides: a fail-closed remote
+   * resolves strictly and returns null on failure. `strict: false` fails
+   * open for this call even then.
    */
   strict?: boolean
+}
+
+/**
+ * The descriptor for a call without `strict: true`: fail closed (null on
+ * any failure) when the remote's `components.failClosed` is set and the call
+ * does not pass `strict: false`; otherwise null when it does not apply. It
+ * reads the descriptor as a plain call does (`get`: the host's cache, or
+ * `no-store` with `dynamic`), so a static or ISR route stays static.
+ */
+export async function resolveByPolicy(
+  federation: Federation,
+  remote: string,
+  options: ComponentDescriptorOptions & {
+    get: (target: ComponentTarget) => Promise<VerifiedDescriptorResult>
+  }
+): Promise<{ descriptor: RemoteComponentDescriptor | null } | null> {
+  if (options.strict === false) return null
+  if (federation.componentTarget(remote).failClosed === null) return null
+  const result = await resolveStrictComponentDescriptor(
+    federation,
+    remote,
+    options.dynamic ? undefined : options.get
+  )
+  return { descriptor: result.ok ? result.descriptor : null }
 }
 
 // The last descriptor each remote resolved: kept for when the remote is
@@ -51,7 +80,8 @@ const lastKnown = new Map<string, RemoteComponentDescriptor>()
  * build's code for a build fact (NF-027/NF-028, recorded by its remote
  * component runtimes; NF-036 is per expose, never recorded per build): the
  * browser then does not load it, from any boundary or navigation, until the
- * refusal expires (REFUSAL_TTL_MS, 5 minutes). Outside the signed
+ * refusal expires (the remote's `ssr.refusalSeconds`, 5 minutes by default,
+ * or never for `'build'`). Outside the signed
  * payload, so verification and pinning never see it.
  */
 function withRefusal(
@@ -132,24 +162,31 @@ export async function resolveComponentDescriptor(
  */
 export async function resolveStrictComponentDescriptor(
   federation: Federation,
-  remote: string
+  remote: string,
+  get?: (target: ComponentTarget) => Promise<VerifiedDescriptorResult>
 ): Promise<StrictComponentDescriptorResult> {
   if (!canLoadServerCode()) {
     const detail =
       'This Node.js has no process.getBuiltinModule (needs Node >= 20.16), so it cannot render remote components on the server, and the strict policy refuses them.'
-    logger.error('NF-042', detail)
-    federation.emit({
-      type: 'component:error',
-      remote,
-      code: 'NF-042',
+    const failure = {
+      ok: false as const,
+      reason: 'unsigned' as const,
+      code: 'NF-042' as const,
+      detail,
       ms: 0,
-      phase: 'descriptor',
-      outcome: 'refused',
-      reason: 'unsigned',
-    })
-    return { ok: false, reason: 'unsigned', code: 'NF-042', detail, ms: 0 }
+    }
+    reportStrictFailure(federation, remote, failure)
+    return failure
   }
-  const result = await fetchStrictComponentDescriptor(federation, remote)
+  // `get`: the host's cached read (config-driven fail closed); otherwise
+  // fetched now, no-store.
+  const result = get
+    ? settleStrictComponentDescriptor(
+        federation,
+        remote,
+        await get(federation.componentTarget(remote))
+      )
+    : await fetchStrictComponentDescriptor(federation, remote)
   return result.ok
     ? {
         ...result,

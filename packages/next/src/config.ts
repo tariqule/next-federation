@@ -2,6 +2,19 @@ import type { NextConfig } from 'next'
 import { NFError } from '@next-federation/sdk'
 import { installedNext, nextProjectDir } from './installed-next.ts'
 import type { InstalledNext } from './installed-next.ts'
+import { assertPagesDocumentInlines } from './pages-document-check.ts'
+
+// For nf-doctor (@next-federation/agents): the same check the build runs.
+export { assertPagesDocumentInlines }
+
+export type WithNextFederationOptions = {
+  /**
+   * Fail when Pages Router pages server-render remote components and
+   * `pages/_document` does not call `inlineSuspenseBoundaries` (NF-044).
+   * Default true. Turn it off only when no page server-renders one.
+   */
+  pagesDocumentCheck?: boolean
+}
 
 /** The `next.config` function form: `(phase, { defaultConfig }) => config`. */
 export type NextConfigFunction<Ctx = unknown> = (
@@ -56,10 +69,17 @@ function assertCacheModelSupported(
   )
 }
 
-function wrap(config: NextConfig, projectDir: string | null): NextConfig {
+function wrap(
+  config: NextConfig,
+  projectDir: string | null,
+  options: WithNextFederationOptions
+): NextConfig {
   assertNotExternal(config)
   const next = installedNext(projectDir)
   assertCacheModelSupported(config, next)
+  if (options.pagesDocumentCheck !== false) {
+    assertPagesDocumentInlines(projectDir ?? process.cwd())
+  }
   const model = config.cacheComponents ? 'cache-components' : 'legacy'
   const implementation = IMPLEMENTATION[model]
   const userWebpack: WebpackFn | null | undefined = config.webpack
@@ -116,12 +136,17 @@ function wrap(config: NextConfig, projectDir: string | null): NextConfig {
  * `basePath` (and the installed Next version) to the adapter through `env`.
  * Every other key is kept, and an existing `webpack` function runs first.
  */
-export function withNextFederation(config: NextConfig): NextConfig
+export function withNextFederation(
+  config: NextConfig,
+  options?: WithNextFederationOptions
+): NextConfig
 export function withNextFederation<Ctx>(
-  config: NextConfigFunction<Ctx>
+  config: NextConfigFunction<Ctx>,
+  options?: WithNextFederationOptions
 ): (phase: string, ctx: Ctx) => Promise<NextConfig>
 export function withNextFederation<Ctx>(
-  config: NextConfig | NextConfigFunction<Ctx>
+  config: NextConfig | NextConfigFunction<Ctx>,
+  options: WithNextFederationOptions = {}
 ): NextConfig | ((phase: string, ctx: Ctx) => Promise<NextConfig>) {
   // The project folder: where the calling next.config is (Next compiles a
   // next.config.ts next to it). Next's CLI never changes directory, so cwd
@@ -130,7 +155,8 @@ export function withNextFederation<Ctx>(
   Error.captureStackTrace(site, withNextFederation)
   const projectDir = nextProjectDir(site.stack)
   if (typeof config === 'function') {
-    return async (phase, ctx) => wrap(await config(phase, ctx), projectDir)
+    return async (phase, ctx) =>
+      wrap(await config(phase, ctx), projectDir, options)
   }
-  return wrap(config, projectDir)
+  return wrap(config, projectDir, options)
 }

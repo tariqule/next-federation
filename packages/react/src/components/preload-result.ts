@@ -86,6 +86,7 @@ export function classifyOutcome(outcome: ServerLoadOutcome): ClassifiedOutcome {
       switch (outcome.code) {
         case 'NF-027':
         case 'NF-036':
+        case 'NF-043':
           return { state: 'refused', code: outcome.code }
         case 'NF-030':
         case 'NF-028':
@@ -97,8 +98,8 @@ export function classifyOutcome(outcome: ServerLoadOutcome): ClassifiedOutcome {
 }
 
 /**
- * The NF code of a rejected load. An unmet shared module (NF-036) keeps its
- * own code under the NF-028 wrapping of a build the loader refused.
+ * The NF code of a rejected load. An unmet shared module (NF-036) or a
+ * missing expose (NF-043) keeps its own code under the NF-028 wrapping of a build the loader refused.
  */
 export function loadErrorCode(error: unknown): NFErrorCode {
   if (!isNFError(error)) return 'NF-029'
@@ -106,9 +107,10 @@ export function loadErrorCode(error: unknown): NFErrorCode {
   if (
     code === 'NF-028' &&
     isNFError(cause) &&
-    (cause as NFError).code === 'NF-036'
+    ((cause as NFError).code === 'NF-036' ||
+      (cause as NFError).code === 'NF-043')
   ) {
-    return 'NF-036'
+    return (cause as NFError).code
   }
   return code
 }

@@ -2,12 +2,14 @@
 // The host evaluates a remote's server code only for a build verified here;
 // every other build renders in the browser only (secure by default).
 import {
+  COMPONENT_EVENT,
   COMPONENTS_JWS_TYPE,
   canonicalJson,
   componentDescriptorDigest,
   componentTrustRegistry,
   nowSeconds,
   parseComponentBuildDescriptor,
+  trackComponentOutcome,
   verifiedKey,
   parseComponentDescriptorFile,
   sha384Integrity,
@@ -15,6 +17,7 @@ import {
 import type {
   ComponentBuildDescriptor,
   ComponentDescriptorFile,
+  ComponentOutcomeEvent,
   ComponentTrustKind,
   RemoteComponentDescriptor,
 } from '@next-federation/protocol'
@@ -33,7 +36,17 @@ export type { RemoteComponentDescriptor, StrictDescriptorReason }
 export { readBodyLimited }
 
 export type ComponentDescriptorResult =
-  | { ok: true; file: ComponentDescriptorFile; ms: number }
+  | {
+      ok: true
+      file: ComponentDescriptorFile
+      ms: number
+      /**
+       * When the remote served this response, in seconds since the epoch: its
+       * `Date` header (never later than now). A host cache can hand back an
+       * old response; this says how old.
+       */
+      fetchedAt?: number
+    }
   | {
       ok: false
       code: 'NF-005' | 'NF-029'
@@ -102,6 +115,7 @@ export async function fetchComponentDescriptor(
   }, target.timeoutMs)
   let text: string
   let hint = ''
+  let fetchedAt = nowSeconds()
   try {
     const response = await doFetch(target.descriptorUrl, {
       ...options.init,
@@ -110,6 +124,10 @@ export async function fetchComponentDescriptor(
       signal: controller.signal,
     })
     if (notAComponentsRemote(response)) hint = NOT_A_COMPONENTS_REMOTE
+    const date = Date.parse(response.headers.get('date') ?? '')
+    if (Number.isFinite(date)) {
+      fetchedAt = Math.min(fetchedAt, Math.floor(date / 1000))
+    }
     if (!response.ok) {
       return fail(
         'NF-029',
@@ -176,7 +194,7 @@ export async function fetchComponentDescriptor(
       `Build "${file.buildId}" is served from ${new URL(file.base).origin}, outside remote "${target.remote}"'s origins.`
     )
   }
-  return { ok: true, file, ms: ms() }
+  return { ok: true, file, ms: ms(), fetchedAt }
 }
 
 export type VerifiedComponentDescriptor = {
@@ -401,10 +419,13 @@ export async function verifyComponentDescriptor(
   // The server loader evaluates only descriptors recorded here (or that it
   // re-verifies itself from `jws` / a pin): `ssr` in a prop is never enough.
   // The kind matters: `ssr.maxAge` bounds signed builds only.
-  componentTrustRegistry().verified.set(
-    verifiedKey(target.remote, digest),
-    outcome.trust
-  )
+  // Server only: a browser never loads server code.
+  if (!(globalThis as { window?: unknown }).window) {
+    componentTrustRegistry().verified.set(
+      verifiedKey(target.remote, digest),
+      outcome.trust
+    )
+  }
   return {
     descriptor: {
       ...browserOnly,
@@ -442,7 +463,13 @@ export async function verifyDescriptorTrust(
 }
 
 export type VerifiedDescriptorResult =
-  | { ok: true; verified: VerifiedComponentDescriptor; ms: number }
+  | {
+      ok: true
+      verified: VerifiedComponentDescriptor
+      ms: number
+      /** When the remote served it (see `ComponentDescriptorResult`). */
+      fetchedAt?: number
+    }
   | Extract<ComponentDescriptorResult, { ok: false }>
 
 /**
@@ -462,6 +489,7 @@ export async function fetchVerifiedComponentDescriptor(
     ok: true,
     verified: await refuseUnloadableManifest(target, verified, options),
     ms: result.ms,
+    ...(result.fetchedAt === undefined ? {} : { fetchedAt: result.fetchedAt }),
   }
 }
 
@@ -469,7 +497,16 @@ export async function fetchVerifiedComponentDescriptor(
 const MAX_MANIFEST_BYTES = 10 * 1024 * 1024
 
 export type StrictComponentDescriptorResult =
-  | { ok: true; descriptor: RemoteComponentDescriptor; ms: number }
+  | {
+      ok: true
+      descriptor: RemoteComponentDescriptor
+      ms: number
+      /**
+       * Set when this request failed in transport and the host serves the
+       * build it last verified (`failClosed.reuseVerifiedSeconds`).
+       */
+      reused?: true
+    }
   | {
       ok: false
       reason: StrictDescriptorReason
@@ -484,11 +521,11 @@ export type StrictComponentDescriptorResult =
 
 /**
  * A remote's current build, only when this host can trust it: fetched with
- * `cache: 'no-store'`, signed or pinned for this host, with server code the
- * host may render. Anything else is a failure with a `reason`: never a last
+ * `cache: 'no-store'`, signed or pinned for this host, and on a server with
+ * server code the host may render (a browser accepts a browser-only build). Anything else is a failure with a `reason`: never a last
  * known build, an unsigned one or a browser-only one. Emits
- * `component:descriptor` (`outcome: 'ready'`) or `component:error`
- * (`phase: 'descriptor'`, with `reason`) through the federation's `onEvent`.
+ * `component:descriptor` (`outcome: 'ready'`), or on failure `component:error`
+ * (`phase: 'descriptor'`, with `reason`) and `component:outcome` (`omit`).
  * Runs on a server and in a browser.
  */
 export async function fetchStrictComponentDescriptor(
@@ -497,23 +534,133 @@ export async function fetchStrictComponentDescriptor(
   options: Pick<FetchComponentDescriptorOptions, 'fetch'> = {}
 ): Promise<StrictComponentDescriptorResult> {
   const target = federation.componentTarget(remote)
-  const fetched = await fetchVerifiedComponentDescriptor(target, {
+  const fetchOptions: FetchComponentDescriptorOptions = {
     ...(options.fetch ? { fetch: options.fetch } : {}),
     init: { cache: 'no-store' },
-  })
-  const result = strictResult(remote, fetched)
+  }
+  if (!(globalThis as { window?: unknown }).window) {
+    return settleStrictComponentDescriptor(
+      federation,
+      remote,
+      await fetchVerifiedComponentDescriptor(target, fetchOptions)
+    )
+  }
+  // A browser never runs server code: a build signed or pinned for this host
+  // is enough, with or without server code.
+  const fetched = await fetchComponentDescriptor(target, fetchOptions)
+  if (!fetched.ok) {
+    return settleStrictComponentDescriptor(federation, remote, fetched, false)
+  }
+  const verified = await verifyComponentDescriptor(target, fetched.file)
+  const trust = await verifyDescriptorTrust(target, fetched.file)
+  return settleStrictComponentDescriptor(
+    federation,
+    remote,
+    {
+      ok: true,
+      ms: fetched.ms,
+      ...(fetched.fetchedAt === undefined
+        ? {}
+        : { fetchedAt: fetched.fetchedAt }),
+      verified: trust.ok
+        ? { descriptor: verified.descriptor, trust: trust.trust }
+        : {
+            descriptor: verified.descriptor,
+            trust: null,
+            code: trust.code,
+            detail: trust.detail,
+          },
+    },
+    false
+  )
+}
+
+/**
+ * @internal Shared with `@next-federation/next`: the strict policy applied
+ * to a resolved descriptor (fetched now, or read through the host's cache),
+ * with its events, and the opt-in reuse after a transport failure.
+ * `needsServerCode`: a server renders the build, so it must have verified
+ * server code.
+ */
+export function settleStrictComponentDescriptor(
+  federation: Federation,
+  remote: string,
+  fetched: VerifiedDescriptorResult,
+  needsServerCode = true
+): StrictComponentDescriptorResult {
+  const target = federation.componentTarget(remote)
+  const result = strictResult(remote, fetched, needsServerCode)
+  let verified = lastVerified.get(federation)
   if (result.ok) {
+    if (!verified) lastVerified.set(federation, (verified = new Map()))
+    // When the remote last served it, not when a cache handed it back: the
+    // reuse window counts from a real fetch.
+    const at = (fetched.ok && fetched.fetchedAt) || nowSeconds()
+    // An older response than the one recorded (a cache hit) changes nothing.
+    const before = verified.get(remote)
+    if (!before || at >= before.at) {
+      verified.set(remote, { descriptor: result.descriptor, at })
+    }
     federation.emit({
       type: 'component:descriptor',
       remote,
       buildId: result.descriptor.buildId,
-      ssr: true,
+      ssr: result.descriptor.ssr !== null,
       ms: result.ms,
       outcome: 'ready',
     })
     return result
   }
-  logger.error(result.code, result.detail)
+  // Opt-in: a transport failure does not prove the pointer moved, so serve
+  // the build this process verified, for a bounded time. Never after a
+  // parse or signature failure.
+  const reuseFor = target.failClosed?.reuseVerifiedSeconds ?? 0
+  const last = verified?.get(remote)
+  if (
+    reuseFor > 0 &&
+    (result.reason === 'network' || result.reason === 'http') &&
+    last &&
+    nowSeconds() - last.at <= reuseFor
+  ) {
+    reportStrictFailure(federation, remote, result, { omitted: false })
+    return {
+      ok: true,
+      descriptor: last.descriptor,
+      ms: result.ms,
+      reused: true,
+    }
+  }
+  reportStrictFailure(federation, remote, result)
+  return result
+}
+
+/** Per federation, per remote: the build the strict policy last verified, and when. */
+const lastVerified = new WeakMap<
+  Federation,
+  Map<string, { descriptor: RemoteComponentDescriptor; at: number }>
+>()
+
+/**
+ * Logs a strict failure and emits `component:error` (`phase: 'descriptor'`)
+ * through `onEvent`, and `component:outcome` (`omit`): through `onEvent` on a
+ * server, as the `nf:component` DOM event in a browser, like every other
+ * component outcome there.
+ * @internal Shared with `@next-federation/next`.
+ */
+export function reportStrictFailure(
+  federation: Federation,
+  remote: string,
+  result: Extract<StrictComponentDescriptorResult, { ok: false }>,
+  { omitted = true }: { omitted?: boolean } = {}
+): void {
+  if (!omitted) {
+    logger.warn(
+      result.code,
+      `${result.detail} Serving the build verified last (failClosed.reuseVerifiedSeconds).`
+    )
+  } else {
+    logger.error(result.code, result.detail)
+  }
   federation.emit({
     type: 'component:error',
     remote,
@@ -528,12 +675,28 @@ export async function fetchStrictComponentDescriptor(
     ...(result.status === undefined ? {} : { status: result.status }),
     ...(result.buildId === undefined ? {} : { buildId: result.buildId }),
   })
-  return result
+  if (!omitted) return
+  const outcome: ComponentOutcomeEvent = {
+    type: 'component:outcome',
+    remote,
+    ...(result.buildId === undefined ? {} : { buildId: result.buildId }),
+    env: typeof document === 'undefined' ? 'server' : 'client',
+    outcome: trackComponentOutcome(remote, 'omit'),
+    reason: result.reason,
+    code: result.code,
+    ms: result.ms,
+  }
+  if (typeof document === 'undefined') federation.emit(outcome)
+  else
+    document.dispatchEvent(
+      new CustomEvent(COMPONENT_EVENT, { detail: outcome })
+    )
 }
 
 function strictResult(
   remote: string,
-  fetched: VerifiedDescriptorResult
+  fetched: VerifiedDescriptorResult,
+  needsServerCode: boolean
 ): StrictComponentDescriptorResult {
   if (!fetched.ok) {
     const reason =
@@ -552,7 +715,11 @@ function strictResult(
   }
   const { verified, ms } = fetched
   const { descriptor } = verified
-  if (verified.trust !== null && !verified.code && descriptor.ssr) {
+  if (
+    verified.trust !== null &&
+    !verified.code &&
+    (descriptor.ssr || !needsServerCode)
+  ) {
     return { ok: true, descriptor, ms }
   }
   if (verified.code === 'NF-027') {
@@ -571,7 +738,9 @@ function strictResult(
     ok: false,
     reason: 'unsigned',
     code: 'NF-042',
-    detail: `Build "${descriptor.buildId}" of remote "${remote}" is not verified for server rendering on this host, so the strict policy refuses it: ${verified.detail ?? 'the remote has no publicKeys or pinned builds here, or the build has no server code.'}`,
+    detail: needsServerCode
+      ? `Build "${descriptor.buildId}" of remote "${remote}" is not verified for server rendering on this host, so the strict policy refuses it: ${verified.detail ?? 'the remote has no publicKeys or pinned builds here, or the build has no server code.'}`
+      : `Build "${descriptor.buildId}" of remote "${remote}" is not signed or pinned for this host, so the strict policy refuses it: ${verified.detail ?? 'the remote has no publicKeys or pinned builds here.'}`,
     ms,
     buildId: descriptor.buildId,
   }

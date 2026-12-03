@@ -381,6 +381,36 @@ test("serverBlock: a host module that is stale in the runtime's share cache bloc
   ).toHaveLength(1)
 })
 
+test('serverBlock: a dev re-evaluated host module (new namespace, same exports) is not stale', async () => {
+  const exports = Object.fromEntries(
+    Array.from({ length: 190 }, (_, i) => [`export${i}`, () => i])
+  )
+  const namespace = () =>
+    Object.freeze(Object.assign(Object.create(null), exports))
+  const { runtime, scope } = await loaded()
+  const first = namespace()
+  runtime.registerShared({ 'ui-kit': { version: '16.3.0', module: first } })
+  await runtime.load(descriptor('c1'), './Counter')
+  // Re-evaluated: the host registers the new namespace, while the cache
+  // still holds the namespace of the first evaluation.
+  runtime.registerShared({
+    'ui-kit': { version: '16.3.0', module: namespace() },
+  })
+  scope().globals.__mf_module_cache__ = {
+    share: { 'default:ui-kit': first, react: fakeReact },
+  }
+  expect(runtime.serverBlock(descriptor('c1'))).toBeNull()
+  // One export changed: a genuinely different copy still blocks.
+  scope().globals.__mf_module_cache__ = {
+    share: {
+      'default:ui-kit': { ...exports, export7: () => 7 },
+      react: fakeReact,
+    },
+  }
+  rs.spyOn(console, 'warn').mockImplementation(() => {})
+  expect(runtime.serverBlock(descriptor('c1'))).toBe('stale')
+})
+
 test('every registration forces: MF may hold another build of the container from an earlier runtime copy', async () => {
   const { runtime, instance } = setup()
   await runtime.load(descriptor('c1'), './Counter')
@@ -1935,6 +1965,36 @@ describe('NF-036 is per expose, never per build', () => {
     })
   })
 
+  test('an expose the signed build does not list is refused with NF-043 before any request, and stays refused', async () => {
+    const withAssets = (buildId: string) =>
+      descriptor(buildId, {
+        assets: {
+          entry: 'http://127.0.0.1:4110/b/x/remoteEntry.js',
+          exposes: { './Counter': { css: [], js: [] } },
+        },
+      })
+    for (const isServer of [true, false]) {
+      const { runtime, instance, tick } = setup({ isServer })
+      const d = withAssets(`m-${isServer}`)
+      await expect(runtime.load(d, './Header')).rejects.toMatchObject({
+        code: 'NF-043',
+      })
+      if (isServer) {
+        // Past the retry cooldown, the same build is refused again, unloaded.
+        tick(10 * 60 * 1000)
+        expect(await runtime.serverLoad(d, './Header')).toBeNull()
+        expect(runtime.serverOutcome(d, './Header')).toMatchObject({
+          code: 'NF-043',
+        })
+      }
+      expect(instance.loads).toHaveLength(0)
+      expect(runtime.refusedBuild(d)).toBeUndefined()
+      await expect(runtime.load(d, './Counter')).resolves.toMatchObject({
+        entry: d.manifest,
+      })
+    }
+  })
+
   test('browser: one expose refused with NF-036, another expose of the same build still loads', async () => {
     const { runtime, instance } = setup({ isServer: false })
     const d = pagesOnly('x2')
@@ -1946,6 +2006,44 @@ describe('NF-036 is per expose, never per build', () => {
       entry: d.manifest,
     })
     expect(instance.loads).toHaveLength(1)
+  })
+
+  test("server: the remote's ssr.refusalSeconds sets how long a refusal lasts; 'build' (null) never expires", () => {
+    const trust = componentTrustRegistry().trust
+    const before = trust.get('components')
+    const policy = (refusalSeconds: number | null) =>
+      trust.set('components', [
+        {
+          publicKeys: [],
+          pinned: {},
+          unsafeDev: false,
+          maxAgeSeconds: null,
+          refusalSeconds,
+          name: null,
+          allowedOrigins: [],
+        },
+      ])
+    try {
+      policy(null)
+      const forever = setup()
+      const a = descriptor('ttl-a')
+      forever.runtime.refuse(a, 'NF-027')
+      forever.tick(365 * 24 * 3600 * 1000)
+      expect(forever.runtime.refusedBuild(a)).toBe('NF-027')
+      // Another build of the remote is not refused.
+      expect(forever.runtime.refusedBuild(descriptor('ttl-b'))).toBeUndefined()
+      policy(10)
+      const short = setup()
+      const c = descriptor('ttl-c')
+      short.runtime.refuse(c, 'NF-027')
+      short.tick(9_000)
+      expect(short.runtime.refusedBuild(c)).toBe('NF-027')
+      short.tick(1_000)
+      expect(short.runtime.refusedBuild(c)).toBeUndefined()
+    } finally {
+      if (before) trust.set('components', before)
+      else trust.delete('components')
+    }
   })
 
   test('refuse() never records NF-036 for the build, on either side', () => {

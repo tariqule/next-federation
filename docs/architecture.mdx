@@ -117,17 +117,18 @@ Report a suspected vulnerability as described in [SECURITY.md](../SECURITY.md).
 
 ## Packages
 
-| Package                                                       | Role                                                                           |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| [`@next-federation/next`](../packages/next/README.md)         | Next.js adapter: `withNextFederation`, islands, remote components, `nf-types`. |
-| [`@next-federation/react`](../packages/react/README.md)       | Island mount, error boundary and remote components for SPA hosts.              |
-| [`@next-federation/core`](../packages/core/README.md)         | Host config, island fetching and identity tokens, with no framework.           |
-| [`@next-federation/vite`](../packages/vite/README.md)         | Vite plugins for island remotes and components remotes.                        |
-| [`@next-federation/server`](../packages/server/README.md)     | Island handler, identity verification, `nf-serve` and `nf-describe`.           |
-| [`@next-federation/island`](../packages/island/README.md)     | Remote-side `Link`, `Form`, `getIdentity` and browser bootstrap.               |
-| [`@next-federation/protocol`](../packages/protocol/README.md) | The wire contract: envelope, request codec, descriptor.                        |
-| [`@next-federation/sdk`](../packages/sdk/README.md)           | `NF-xxx` error codes and the logger.                                           |
-| [`@next-federation/router`](../packages/router/README.md)     | Internal. Never imported by application code.                                  |
+| Package                                                       | Role                                                                                    |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| [`@next-federation/next`](../packages/next/README.md)         | Next.js adapter: `withNextFederation`, islands, remote components, `nf-types`.          |
+| [`@next-federation/react`](../packages/react/README.md)       | Island mount, error boundary and remote components for SPA hosts.                       |
+| [`@next-federation/core`](../packages/core/README.md)         | Host config, island fetching and identity tokens, with no framework.                    |
+| [`@next-federation/vite`](../packages/vite/README.md)         | Vite plugins for island remotes and components remotes.                                 |
+| [`@next-federation/server`](../packages/server/README.md)     | Island handler, identity verification, `nf-serve`, `nf-describe` and `nf-check-compat`. |
+| [`@next-federation/island`](../packages/island/README.md)     | Remote-side `Link`, `Form`, `getIdentity` and browser bootstrap.                        |
+| [`@next-federation/protocol`](../packages/protocol/README.md) | The wire contract: envelope, request codec, descriptor.                                 |
+| [`@next-federation/sdk`](../packages/sdk/README.md)           | `NF-xxx` error codes and the logger.                                                    |
+| [`@next-federation/agents`](../packages/agents/README.md)     | AI agent setup: a skill, version-matched docs, an MCP server and `nf-doctor`.           |
+| [`@next-federation/router`](../packages/router/README.md)     | Internal. Never imported by application code.                                           |
 
 The repo map is in [AGENTS.md](../AGENTS.md).
 

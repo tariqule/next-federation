@@ -33,3 +33,11 @@ export type {
   VerifyOptions,
   VerifyResult,
 } from './describe.ts'
+export {
+  checkComponentCompat,
+  hostContract,
+  parseHostContract,
+  runCheckCompatCli,
+  runHostContractCli,
+} from './check-compat.ts'
+export type { CompatLog, CompatReport, HostContract } from './check-compat.ts'

@@ -1,6 +1,6 @@
 # @next-federation/sdk
 
-Error codes and the category logger that every `next-federation` package shares. Each `NF-001` to `NF-041` code has a page under [`docs/errors`](https://github.com/tariqule/next-federation/tree/main/docs/errors).
+Error codes and the category logger that every `next-federation` package shares. Each `NF-001` to `NF-044` code has a page under [`docs/errors`](https://github.com/tariqule/next-federation/tree/main/docs/errors).
 
 ## Install
 

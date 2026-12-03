@@ -4,6 +4,7 @@ import {
   skipStaticShellUntilReady,
 } from '@next-federation/next/island-cache'
 import {
+  resolveByPolicy,
   resolveComponentDescriptor,
   resolveStrictComponentDescriptor,
 } from './component-descriptor.ts'
@@ -25,7 +26,8 @@ import type {
  * (`NF-039` is logged), so a static regeneration never keeps the components'
  * fallback as the page. With `{ strict: true }`: `{ ok: true, descriptor }`
  * for a build fetched now and verified for server rendering, else
- * `{ ok: false, reason, code }`.
+ * `{ ok: false, reason, code }`. A remote with `components.failClosed`
+ * resolves that way without the option, and returns null on failure.
  */
 export function getComponentDescriptor(
   federation: Federation,
@@ -49,10 +51,16 @@ export async function getComponentDescriptor(
     await skipStaticShellUntilReady(result.ok ? result.descriptor : null)
     return result
   }
-  const descriptor = await resolveComponentDescriptor(federation, remote, {
+  const closed = await resolveByPolicy(federation, remote, {
     ...options,
     get: getDescriptorFile,
   })
+  const descriptor = closed
+    ? closed.descriptor
+    : await resolveComponentDescriptor(federation, remote, {
+        ...options,
+        get: getDescriptorFile,
+      })
   // cacheComponents: a static regeneration before this process loaded the
   // build is kept out of the static shell instead of caching the fallback.
   await skipStaticShellUntilReady(descriptor)

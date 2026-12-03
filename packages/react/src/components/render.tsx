@@ -1,5 +1,6 @@
 // The remote components React bindings, created over a runtime (index.tsx wires
 // the real one; tests pass a fake, with `isServer` set either way).
+import { trackComponentOutcome } from '@next-federation/protocol'
 import type {
   ComponentExposeAssets,
   ComponentRefusalCode,
@@ -255,7 +256,12 @@ function BrowserOnly({ fallback, children }: BoundaryProps): ReactNode {
 const MARK_BASE_ATTR = 'data-nf-base'
 /** Carries, on a refused marker, why the server refused the build. */
 const MARK_CODE_ATTR = 'data-nf-code'
-const REFUSAL_CODES: readonly string[] = ['NF-027', 'NF-028', 'NF-036']
+const REFUSAL_CODES: readonly string[] = [
+  'NF-027',
+  'NF-028',
+  'NF-036',
+  'NF-043',
+]
 
 /** The server marker of this boundary (id) for this build (base), if any. */
 function findMark(attr: string, id: string, base: string): Element | null {
@@ -581,11 +587,40 @@ export function createBindings({
       timer = setTimeout(() => resolve({ state: 'timeout', ...id }), bound)
     })
     try {
-      const result = await Promise.race([settled, timedOut])
-      return { ...result, ms: ms() } as PreloadResult
+      const result = { ...(await Promise.race([settled, timedOut])), ms: ms() }
+      reportOutcome(descriptor, result as PreloadResult)
+      return result as PreloadResult
     } finally {
       clearTimeout(timer)
     }
+  }
+
+  /** `component:outcome` for a preload with `timeoutMs`: the host's verdict. */
+  function reportOutcome(
+    descriptor: RemoteComponentDescriptor,
+    result: PreloadResult
+  ): void {
+    if (result.state === 'no-descriptor') return
+    const outcome =
+      result.state === 'ready' ||
+      result.state === 'timeout' ||
+      result.state === 'refused'
+        ? result.state
+        : 'omit'
+    send(
+      {
+        type: 'component:outcome',
+        remote: descriptor.remote,
+        buildId: descriptor.buildId,
+        expose: result.expose,
+        env: isServer ? 'server' : 'client',
+        outcome: trackComponentOutcome(descriptor.remote, outcome),
+        ...(outcome === 'ready' ? {} : { reason: result.state }),
+        ...('code' in result ? { code: result.code } : {}),
+        ms: result.ms,
+      },
+      descriptor
+    )
   }
 
   async function preloadOnly(
@@ -628,8 +663,8 @@ export function createBindings({
     const [marked] = useState(() => !isServer && hasBrowserOnlyMark(id, base))
     // Hydrating a boundary the server refused: keep its error fallback for
     // good. A build fact (NF-027/NF-028) is recorded for the build, so no
-    // boundary of this page loads it (never expired here); NF-036 is
-    // per expose and blocks this boundary only (runtime.refuse ignores it).
+    // boundary of this page loads it (never expired here); NF-036 and NF-043 are
+    // per expose and block this boundary only (runtime.refuse ignores them).
     const [refusedMark] = useState(() => {
       if (isServer) return undefined
       const code = refusedMarkCode(id, base)

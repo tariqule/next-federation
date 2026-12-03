@@ -156,7 +156,7 @@ export type RemoteComponentDescriptor = {
 export type ComponentEventRoute = { emit(event: object): void }
 
 /** Why a build's code was refused (never loaded on either side). */
-export type ComponentRefusalCode = 'NF-027' | 'NF-028' | 'NF-036'
+export type ComponentRefusalCode = 'NF-027' | 'NF-028' | 'NF-036' | 'NF-043'
 
 /**
  * How long a recorded build refusal (NF-027/NF-028) lasts before the build is
@@ -205,6 +205,11 @@ export type ComponentTrustPolicy = {
   unsafeDev: boolean
   /** Seconds a signed build stays acceptable after its `iat`; null: no bound. */
   maxAgeSeconds: number | null
+  /**
+   * Seconds a server refusal of a build lasts (default REFUSAL_TTL_MS);
+   * null: until the host is given another build.
+   */
+  refusalSeconds?: number | null
   /** The expected container name; null: any. */
   name: string | null
   /** Origins a build of this remote may be served from. */
@@ -282,6 +287,12 @@ export type ComponentTrustRegistry = {
    * so a route key is never reused in a process.
    */
   eventRouteCount?: number
+  /**
+   * Remotes whose last `component:outcome` was not ready, so the next ready
+   * one is reported as `recover`. Server only (a browser keeps its own set,
+   * per page). Holds host remote keys only.
+   */
+  outcomeDown?: Set<string>
 }
 
 const TRUST_REGISTRY = Symbol.for('nf.components.verified')
@@ -316,6 +327,59 @@ export function routeComponentEvent(
   }
   target.emit(event)
   return true
+}
+
+/** Name of the DOM event (on `document`) for every remote component event in a browser. */
+export const COMPONENT_EVENT = 'nf:component'
+
+/** How a host's use of one remote settled, as `component:outcome` reports it. */
+export type ComponentOutcomeKind =
+  | 'ready'
+  | 'recover'
+  | 'timeout'
+  | 'refused'
+  | 'omit'
+
+/**
+ * The stable event a host records against its budget for a remote. A strict
+ * descriptor resolution that fails reports `omit`. A preload with
+ * `timeoutMs` reports how it settled: `ready` (or `recover`, the first ready
+ * after one that was not), `timeout`, `refused` or `omit`. Every field is a
+ * string or a number, so it can be forwarded to a metrics backend unchanged.
+ */
+export type ComponentOutcomeEvent = {
+  type: 'component:outcome'
+  remote: string
+  /** Absent when no build was resolved. */
+  buildId?: string
+  expose?: string
+  env: 'server' | 'client'
+  outcome: ComponentOutcomeKind
+  /** Why it was not ready: a strict descriptor reason, or the preload state. */
+  reason?: string
+  code?: string
+  ms: number
+}
+
+const browserOutcomeDown = new Set<string>()
+
+/**
+ * The outcome to report for `remote`: `recover` in place of `ready` when its
+ * last reported outcome was not ready. Records this one for the next call.
+ */
+export function trackComponentOutcome(
+  remote: string,
+  outcome: Exclude<ComponentOutcomeKind, 'recover'>
+): ComponentOutcomeKind {
+  // A browser keeps its own (one page); the registry global is server only.
+  const down = (globalThis as { window?: unknown }).window
+    ? browserOutcomeDown
+    : (componentTrustRegistry().outcomeDown ??= new Set())
+  if (outcome !== 'ready') {
+    down.add(remote)
+    return outcome
+  }
+  return down.delete(remote) ? 'recover' : 'ready'
 }
 
 /** Wall-clock seconds without `Date.now()` (cacheComponents prerenders flag it). */

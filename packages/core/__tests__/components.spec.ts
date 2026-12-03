@@ -102,7 +102,14 @@ test('a remote gets a components target with defaults', () => {
     revalidate: 60,
     maxBuilds: 5,
     name: null,
-    ssr: { publicKeys: [], pinned: {}, unsafeDev: false, maxAgeSeconds: null },
+    ssr: {
+      publicKeys: [],
+      pinned: {},
+      unsafeDev: false,
+      maxAgeSeconds: null,
+      refusalSeconds: 300,
+    },
+    failClosed: null,
   })
   expect(federationWith({ ssr: false }).componentTarget('components').ssr).toBe(
     null
@@ -406,6 +413,7 @@ describe('fix round 1', () => {
       pinned: {},
       unsafeDev: false,
       maxAgeSeconds: 3600,
+      refusalSeconds: 300,
       name: 'components',
       allowedOrigins: [ORIGIN],
     })
@@ -419,6 +427,7 @@ describe('fix round 1', () => {
         pinned: {},
         unsafeDev: false,
         maxAgeSeconds: null,
+        refusalSeconds: 300,
         name: null,
         allowedOrigins: [ORIGIN],
       },
@@ -929,6 +938,15 @@ describe('fetchStrictComponentDescriptor', () => {
           reason,
           code,
         }),
+        {
+          type: 'component:outcome',
+          remote: 'components',
+          env: 'server',
+          outcome: 'omit',
+          reason,
+          code,
+          ms: expect.any(Number),
+        },
       ])
       if (reason === 'http') expect(result).toMatchObject({ status: 503 })
     }
@@ -970,6 +988,78 @@ describe('fetchStrictComponentDescriptor', () => {
       reason: 'unsigned',
       code: 'NF-042',
     })
+  })
+
+  test('in a browser: a signed browser-only build is accepted, an unsigned one is not, and no global is written', async () => {
+    quiet()
+    const g = globalThis as { window?: unknown }
+    const registry = componentTrustRegistry()
+    const verifiedBefore = registry.verified.size
+    registry.outcomeDown?.clear()
+    g.window = globalThis
+    try {
+      const { federation } = setup({ ssr: { publicKeys: [pub] } })
+      const browserOnly = { ...payload, ssr: null }
+      const signed = await file(browserOnly, await sign(browserOnly, priv))
+      const ok = await fetchStrictComponentDescriptor(
+        federation,
+        'components',
+        serve(() => okResponse(signed))
+      )
+      expect(ok).toMatchObject({
+        ok: true,
+        descriptor: { buildId: 'c1', ssr: null },
+      })
+      const unsigned = await fetchStrictComponentDescriptor(
+        federation,
+        'components',
+        serve(async () => okResponse(await file(browserOnly)))
+      )
+      expect(unsigned).toMatchObject({
+        ok: false,
+        reason: 'unsigned',
+        code: 'NF-042',
+      })
+      // The server-only registry is untouched: no verified entry, no outcome set.
+      expect(registry.verified.size).toBe(verifiedBefore)
+      expect(registry.outcomeDown?.size ?? 0).toBe(0)
+    } finally {
+      delete g.window
+    }
+  })
+
+  test('reuseVerifiedSeconds counts from when the remote served the build (its Date header), not from a cache hit', async () => {
+    quiet()
+    rs.spyOn(console, 'warn').mockImplementation(() => {})
+    const signed = await file(payload, await sign(payload, priv))
+    const servedAt = (secondsAgo: number) => () =>
+      new Response(JSON.stringify(signed), {
+        headers: {
+          'content-type': 'application/json',
+          date: new Date(Date.now() - secondsAgo * 1000).toUTCString(),
+        },
+      })
+    const down = () => new Response('down', { status: 503 })
+    for (const [age, reused] of [
+      [5, true],
+      [100, false],
+    ] as const) {
+      const { federation } = setup({
+        ssr: { publicKeys: [pub] },
+        failClosed: { reuseVerifiedSeconds: 30 },
+      })
+      await fetchStrictComponentDescriptor(
+        federation,
+        'components',
+        serve(servedAt(age))
+      )
+      const result = await fetchStrictComponentDescriptor(
+        federation,
+        'components',
+        serve(down)
+      )
+      expect(result.ok && result.reused).toBe(reused ? true : false)
+    }
   })
 
   test('a build signed by another key is a bad signature (NF-027)', async () => {

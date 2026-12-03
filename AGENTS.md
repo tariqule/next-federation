@@ -75,6 +75,10 @@ packages/
               bootstrap.client.tsx, css.ts, dev-actions.ts: dev Server Action allowlist),
               components/ (plugin.ts, options.ts, descriptor.ts, shared.ts, version.ts, types.ts:
               the components remote, nextFederationComponents)
+  agents/     skills/next-federation/ (SKILL.md, references/: the skill agents install),
+              scripts/copy-assets.mjs (copies the skill, a generated errors reference and docs/ into dist/),
+              src/ (docs.ts: bundled docs search; doctor.ts: nf-doctor; init.ts: nf-agents init;
+              mcp.ts: the stdio MCP server; cli.ts → bin "nf-agents", doctor-cli.ts → bin "nf-doctor")
   next/       config.ts → "./config", installed-next.ts (installed Next version and major);
               server/ (create-islands.tsx, island-cache.legacy.ts, island-cache.cc.ts,
               private-envelope.ts, component-descriptor.ts, get-component-descriptor.ts,
@@ -208,7 +212,7 @@ trust, globals and sharing rules. Do not weaken a check to make a change pass.
     refused it (`serverReady`; an App Router `cacheComponents` regeneration that renders before
     either keeps the components out of the static shell), and, per opaque federation key
     (`eventRoutes`, the `events` string `getComponentDescriptor` puts on each descriptor), that
-    federation held weakly, so server-side component events reach its `onEvent`. Routes are never
+    federation held weakly, so server-side component events reach its `onEvent`. It also holds the remotes whose last `component:outcome` was not ready (`outcomeDown`, for `recover`); a browser keeps that set in module scope, never in the global. Routes are never
     keyed by remote name and no callback is put on a descriptor.
 - On the server, the remote code of each runtime scope sees its own `__mf_module_cache__` and
   `__mf_init__*` entries, held in the scope and never on the process-wide `globalThis`. A server

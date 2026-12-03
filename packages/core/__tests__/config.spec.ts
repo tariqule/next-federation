@@ -399,3 +399,31 @@ test('maxBytes must be an integer >= 1 (NF-002)', () => {
     ).toThrow(/NF-002.*remotes\.a\.maxBytes/)
   }
 })
+
+test('components.failClosed and ssr.refusalSeconds: parsed, bounded, and defaulted', () => {
+  const target = (components: Record<string, unknown>) =>
+    defineFederation({
+      remotes: { r: { origin: 'https://r.example.com', components } as never },
+    }).componentTarget('r')
+  expect(target({})).toMatchObject({
+    failClosed: null,
+    ssr: { refusalSeconds: 300 },
+  })
+  expect(target({ failClosed: true }).failClosed).toEqual({
+    reuseVerifiedSeconds: 0,
+  })
+  expect(
+    target({ failClosed: { reuseVerifiedSeconds: 60 } }).failClosed
+  ).toEqual({ reuseVerifiedSeconds: 60 })
+  expect(
+    target({ ssr: { refusalSeconds: 'build' } }).ssr?.refusalSeconds
+  ).toBeNull()
+  expect(target({ ssr: { refusalSeconds: 0 } }).ssr?.refusalSeconds).toBe(0)
+  expect(() => target({ failClosed: { reuseVerifiedSeconds: 61 } })).toThrow(
+    /at most 60/
+  )
+  expect(() => target({ failClosed: 'yes' })).toThrow(/boolean/)
+  expect(() => target({ ssr: { refusalSeconds: -1 } })).toThrow(
+    /refusalSeconds/
+  )
+})
