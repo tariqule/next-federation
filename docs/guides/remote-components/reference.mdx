@@ -40,6 +40,10 @@ The descriptor's `shared` field lists every module but React, with its `required
 
 `--verify` checks that the digest covers the payload, the signature signs it, the assets match the manifest, the types index matches the folder and every server file still matches its sha384.
 
+## nf-host-contract and nf-check-compat
+
+`nf-host-contract` writes a host build's `host-contract.json`, and `nf-check-compat` checks a candidate build against them before promotion ([Release a remote](releasing.mdx)). Options are in the [server API](../../../packages/server/README.md#nf-check-compat-and-nf-host-contract).
+
 ## React versions
 
 The range is the `requiredVersion` of the four React modules. It must be valid semver (`NF-002`). The descriptor lists them only for a range other than `'^19.0.0'`. A host checks any unlisted one against `'^19.0.0'`, and counts a canary React by its release numbers.

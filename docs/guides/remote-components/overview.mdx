@@ -48,6 +48,13 @@ Set `NF_COMPONENTS_SIGNING_KEY` in the remote's build ([Generate a signing key](
 Add the remote to `defineFederation` and bind each component with `createRemoteComponent` ([Host configuration](host-configuration.mdx)).
 
 </Step>
+<Step>
+
+### Go to production
+
+Decide what a host does when it can't verify a build ([Fail closed](strict-descriptor.mdx)), and check each build against every host before you promote it ([Release a remote](releasing.mdx)).
+
+</Step>
 </Steps>
 
 <Callout>
@@ -67,6 +74,12 @@ Add the remote to `defineFederation` and bind each component with `createRemoteC
   </Card>
   <Card title="Host configuration" href="host-configuration.mdx">
     Trust policy, createRemoteComponent and descriptors per router.
+  </Card>
+  <Card title="Fail closed" href="strict-descriptor.mdx">
+    Omit a remote whose build can't be verified.
+  </Card>
+  <Card title="Release a remote" href="releasing.mdx">
+    Check, publish and roll back a build.
   </Card>
   <Card title="Reference" href="reference.mdx">
     Build output, runtime behaviour, limits and CSP.

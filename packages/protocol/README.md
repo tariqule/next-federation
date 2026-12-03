@@ -47,14 +47,16 @@ const envelope = parseEnvelope(await (await fetch(req.url, req)).json())
 
 ### Remote components
 
-| Export                                                                                      | Description                                                                                     |
-| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `parseComponentDescriptorFile`, `parseComponentBuildDescriptor`, `parseComponentTypesIndex` | Validate the descriptor served at `/_nf/components.json`, a build descriptor and a types index. |
-| `componentDescriptorDigest`, `componentDescriptorBytes`, `componentDescriptorCanonical`     | The pinned digest, and the bytes it covers.                                                     |
-| `sha384Integrity`                                                                           | A Subresource Integrity `sha384-` value for a byte string.                                      |
-| `componentTrustRegistry`, `verifiedKey`, `isNeverFallback`, `nowSeconds`                    | Trust registry helpers the host and the server loader share.                                    |
-| `RemoteComponentDescriptor`                                                                 | The type of the `descriptor` prop of a component made with `createRemoteComponent`.             |
-| `ComponentSharedModule`                                                                     | One entry of a descriptor's signed `shared` list.                                               |
+| Export                                                                                      | Description                                                                                                             |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `parseComponentDescriptorFile`, `parseComponentBuildDescriptor`, `parseComponentTypesIndex` | Validate the descriptor served at `/_nf/components.json`, a build descriptor and a types index.                         |
+| `componentDescriptorDigest`, `componentDescriptorBytes`, `componentDescriptorCanonical`     | The pinned digest, and the bytes it covers.                                                                             |
+| `sha384Integrity`                                                                           | A Subresource Integrity `sha384-` value for a byte string.                                                              |
+| `componentTrustRegistry`, `verifiedKey`, `isNeverFallback`, `nowSeconds`                    | Trust registry helpers the host and the server loader share.                                                            |
+| `missingExpose`, `unmetSharedModules`, `comparedVersion`                                    | Whether a host can use one expose of a build (`NF-043`, `NF-036`): the runtime's checks, also run by `nf-check-compat`. |
+| `COMPONENT_EVENT`, `trackComponentOutcome`                                                  | The browser event name (`nf:component`), and the `ready`/`recover` tracking of `component:outcome`.                     |
+| `RemoteComponentDescriptor`                                                                 | The type of the `descriptor` prop of a component made with `createRemoteComponent`.                                     |
+| `ComponentSharedModule`                                                                     | One entry of a descriptor's signed `shared` list.                                                                       |
 
 ### Shared modules and React advisory
 
@@ -77,7 +79,7 @@ const envelope = parseEnvelope(await (await fetch(req.url, req)).json())
 
 ### Types
 
-`IslandEnvelope`, `HostContext`, `ReactMode`, `EncodedIslandRequest`, `ActionRequest`, `IslandBootstrapModule`, `IslandBridge`, `IslandHandle`, `MountIslandOptions`, `ActionReport`, `IslandErrorKind`, `IslandSharedEntry`, `IslandShareScope`, `InsecureHttpOptions`, `FlightClientCheck`, and the component descriptor types (`ComponentDescriptorFile`, `ComponentBuildDescriptor`, `ComponentBuildAssets`, `ComponentExposeAssets`, `ComponentBuildTypes`, `ComponentTypesIndex`, `ComponentTrustKind`, `ComponentTrustPolicy`, `ComponentInitLock`, `ComponentTrustRegistry`).
+`IslandEnvelope`, `HostContext`, `ReactMode`, `EncodedIslandRequest`, `ActionRequest`, `IslandBootstrapModule`, `IslandBridge`, `IslandHandle`, `MountIslandOptions`, `ActionReport`, `IslandErrorKind`, `IslandSharedEntry`, `IslandShareScope`, `InsecureHttpOptions`, `FlightClientCheck`, and the component descriptor types (`ComponentDescriptorFile`, `ComponentBuildDescriptor`, `ComponentBuildAssets`, `ComponentExposeAssets`, `ComponentBuildTypes`, `ComponentTypesIndex`, `ComponentTrustKind`, `ComponentTrustPolicy`, `ComponentInitLock`, `ComponentTrustRegistry`, `ComponentRefusalCode`, `ComponentOutcomeEvent`, `ComponentOutcomeKind`, `CompatBuild`).
 
 ## Limits
 

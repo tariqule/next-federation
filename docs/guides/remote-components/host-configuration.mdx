@@ -128,7 +128,7 @@ const descriptor = await fetchDescriptorInBrowser(
 root.render(<Cart descriptor={descriptor} items={3} />)
 ```
 
-An SPA never runs remote server code, so the descriptor always has `ssr: null`.
+This doesn't check the signature. To verify first, see [Fail closed in an SPA](strict-descriptor.mdx#in-an-spa).
 
 ## Type the props with nf-types
 
