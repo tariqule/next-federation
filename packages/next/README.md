@@ -52,7 +52,7 @@ No root entry. Import from one of these.
 
 ## API
 
-### withNextFederation(config)
+### withNextFederation(config, options?)
 
 Required in every Next host. Wraps a Next config object or `(phase, ctx) => config` function. Adapter entry points fail with `NF-017` without it.
 
@@ -60,7 +60,7 @@ Required in every Next host. Wraps a Next config object or `(phase, ctx) => conf
 export default withNextFederation({ basePath: '/shop' })
 ```
 
-It sets `env.NF_CACHE_MODEL`, `env.NF_BASE_PATH` and `env.NF_NEXT_VERSION`, aliases the internal `island-cache` entry for your cache model, and appends the package to `transpilePackages`. It throws `NF-002` when a `@next-federation/*` package is in `serverExternalPackages`.
+It sets `env.NF_CACHE_MODEL`, `env.NF_BASE_PATH` and `env.NF_NEXT_VERSION`, aliases the internal `island-cache` entry for your cache model, and appends the package to `transpilePackages`. It throws `NF-002` when a `@next-federation/*` package is in `serverExternalPackages`. On React 19.2 and later, it throws `NF-044` when the project imports `@next-federation/next/pages/components` and `pages/_document` doesn't call `inlineSuspenseBoundaries`. Pass `{ pagesDocumentCheck: false }` only when no page server-renders a remote component.
 
 ### createIslands(federation, options?)
 

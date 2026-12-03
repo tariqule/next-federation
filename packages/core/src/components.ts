@@ -2,12 +2,14 @@
 // The host evaluates a remote's server code only for a build verified here;
 // every other build renders in the browser only (secure by default).
 import {
+  COMPONENT_EVENT,
   COMPONENTS_JWS_TYPE,
   canonicalJson,
   componentDescriptorDigest,
   componentTrustRegistry,
   nowSeconds,
   parseComponentBuildDescriptor,
+  trackComponentOutcome,
   verifiedKey,
   parseComponentDescriptorFile,
   sha384Integrity,
@@ -15,6 +17,7 @@ import {
 import type {
   ComponentBuildDescriptor,
   ComponentDescriptorFile,
+  ComponentOutcomeEvent,
   ComponentTrustKind,
   RemoteComponentDescriptor,
 } from '@next-federation/protocol'
@@ -487,8 +490,8 @@ export type StrictComponentDescriptorResult =
  * `cache: 'no-store'`, signed or pinned for this host, with server code the
  * host may render. Anything else is a failure with a `reason`: never a last
  * known build, an unsigned one or a browser-only one. Emits
- * `component:descriptor` (`outcome: 'ready'`) or `component:error`
- * (`phase: 'descriptor'`, with `reason`) through the federation's `onEvent`.
+ * `component:descriptor` (`outcome: 'ready'`), or on failure `component:error`
+ * (`phase: 'descriptor'`, with `reason`) and `component:outcome` (`omit`).
  * Runs on a server and in a browser.
  */
 export async function fetchStrictComponentDescriptor(
@@ -513,6 +516,22 @@ export async function fetchStrictComponentDescriptor(
     })
     return result
   }
+  reportStrictFailure(federation, remote, result)
+  return result
+}
+
+/**
+ * Logs a strict failure and emits `component:error` (`phase: 'descriptor'`)
+ * through `onEvent`, and `component:outcome` (`omit`): through `onEvent` on a
+ * server, as the `nf:component` DOM event in a browser, like every other
+ * component outcome there.
+ * @internal Shared with `@next-federation/next`.
+ */
+export function reportStrictFailure(
+  federation: Federation,
+  remote: string,
+  result: Extract<StrictComponentDescriptorResult, { ok: false }>
+): void {
   logger.error(result.code, result.detail)
   federation.emit({
     type: 'component:error',
@@ -528,7 +547,21 @@ export async function fetchStrictComponentDescriptor(
     ...(result.status === undefined ? {} : { status: result.status }),
     ...(result.buildId === undefined ? {} : { buildId: result.buildId }),
   })
-  return result
+  const outcome: ComponentOutcomeEvent = {
+    type: 'component:outcome',
+    remote,
+    ...(result.buildId === undefined ? {} : { buildId: result.buildId }),
+    env: typeof document === 'undefined' ? 'server' : 'client',
+    outcome: trackComponentOutcome(remote, 'omit'),
+    reason: result.reason,
+    code: result.code,
+    ms: result.ms,
+  }
+  if (typeof document === 'undefined') federation.emit(outcome)
+  else
+    document.dispatchEvent(
+      new CustomEvent(COMPONENT_EVENT, { detail: outcome })
+    )
 }
 
 function strictResult(

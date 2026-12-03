@@ -929,6 +929,15 @@ describe('fetchStrictComponentDescriptor', () => {
           reason,
           code,
         }),
+        {
+          type: 'component:outcome',
+          remote: 'components',
+          env: 'server',
+          outcome: 'omit',
+          reason,
+          code,
+          ms: expect.any(Number),
+        },
       ])
       if (reason === 'http') expect(result).toMatchObject({ status: 503 })
     }

@@ -1,6 +1,6 @@
 # @next-federation/server
 
-Server-side runtime for island remotes: the island handler, the identity verifier and HTML cleanup. It ships two CLIs: `nf-serve` (self-hosted server) and `nf-describe` (describes a Module Federation remote as a components build).
+Server-side runtime for island remotes: the island handler, the identity verifier and HTML cleanup. It ships four CLIs: `nf-serve` (self-hosted server), `nf-describe` (describes a Module Federation remote as a components build), and `nf-check-compat` with `nf-host-contract` (check a components build against each host before you promote it).
 
 ## Install
 
@@ -190,6 +190,19 @@ nf-describe --dir dist/<buildId> --verify [--public-key <JWK JSON | JWK file>]..
 The descriptor is signed when `NF_COMPONENTS_SIGNING_KEY` holds a private EC P-256 JWK. Describing without it drops an existing signature and still exits 0, and hosts render an unsigned build in the browser only (`NF-028`). Run the installed binary, not `npx`.
 
 `describeComponentsBuild`, `verifyComponentsBuild`, `runDescribeCli` and the descriptor helpers (`createDescriptorFile`, `collectServerIntegrity`, `collectBrowserAssets`, `collectTypesIndex`, `writeTypesIndex`) are exported from `@next-federation/server/node`.
+
+### nf-check-compat and nf-host-contract
+
+Check a candidate components build against every host that consumes it, before its pointer moves. Each host build writes its contract; the remote's pipeline checks the build against all of them. See [Release a remote](https://github.com/tariqule/next-federation/blob/main/docs/guides/remote-components/releasing.mdx).
+
+```bash
+nf-host-contract --host <name> --expose <remote>:<./Expose>... \
+  --shared <module | module@version>... [--ssr] [--root <dir>] [--out <file>]
+nf-check-compat --descriptor <file | URL> --remote <host key> \
+  --contract <host-contract.json>... --public-key <JWK | JWKS | file>...
+```
+
+`nf-check-compat` exits 1 when the build is unsigned or its signature doesn't verify, a host renders an expose it doesn't list (`NF-043`), a shared range rejects a host's version or a host lacks a module (`NF-036`), or a server-rendering host gets a build without server code. `checkComponentCompat`, `hostContract` and `parseHostContract` are exported from `@next-federation/server/node`.
 
 ## Learn more
 

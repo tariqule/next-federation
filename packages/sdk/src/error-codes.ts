@@ -44,6 +44,8 @@ export type NFErrorCode =
   | 'NF-040'
   | 'NF-041'
   | 'NF-042'
+  | 'NF-043'
+  | 'NF-044'
 
 export const ERROR_CODES: Record<NFErrorCode, { slug: string; title: string }> =
   {
@@ -196,6 +198,14 @@ export const ERROR_CODES: Record<NFErrorCode, { slug: string; title: string }> =
     'NF-042': {
       slug: 'component-build-unverified',
       title: 'Remote component build refused: not verified',
+    },
+    'NF-043': {
+      slug: 'component-expose-missing',
+      title: 'Remote component build does not expose the requested module',
+    },
+    'NF-044': {
+      slug: 'pages-document-not-inlining',
+      title: 'Pages Router `_document` does not keep remote components visible',
     },
   }
 

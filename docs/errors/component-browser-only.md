@@ -18,7 +18,7 @@ Nested remotes and an uncheckable manifest are refused: `errorFallback` on the s
 - Node.js too old: run the host on Node.js 20.16 or newer.
 - Nested remotes (refused): expose the nested components from their own remote and use them from the host directly.
 - Mixed-router hosts: use a Module Federation plugin version the library lists.
-- Stale share cache: restart the dev server.
+- Stale share cache: dedupe the package, then restart the dev server.
 - To turn server rendering off without a warning, set `components.ssr: false`.
 
 ## Useful Links

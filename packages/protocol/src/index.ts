@@ -46,6 +46,8 @@ export {
   componentDescriptorDigest,
   componentTrustRegistry,
   routeComponentEvent,
+  COMPONENT_EVENT,
+  trackComponentOutcome,
   liveRefusal,
   REFUSAL_TTL_MS,
   isNeverFallback,
@@ -71,6 +73,8 @@ export type {
   ComponentRefusalCode,
   RefusedBuild,
   ComponentEventRoute,
+  ComponentOutcomeEvent,
+  ComponentOutcomeKind,
   ComponentTrustPolicy,
   ComponentInitLock,
   ComponentTrustRegistry,
@@ -91,3 +95,9 @@ export {
   flightClientAdvisoryDetail,
 } from './rsc-advisory.ts'
 export type { FlightClientCheck } from './rsc-advisory.ts'
+export {
+  comparedVersion,
+  missingExpose,
+  unmetSharedModules,
+} from './component-compat.ts'
+export type { CompatBuild } from './component-compat.ts'

@@ -7,6 +7,7 @@ import type { ComponentTarget, Federation } from '@next-federation/core'
 import {
   fetchStrictComponentDescriptor,
   fetchVerifiedComponentDescriptor,
+  reportStrictFailure,
 } from '@next-federation/core/components'
 import type {
   StrictComponentDescriptorResult,
@@ -137,17 +138,15 @@ export async function resolveStrictComponentDescriptor(
   if (!canLoadServerCode()) {
     const detail =
       'This Node.js has no process.getBuiltinModule (needs Node >= 20.16), so it cannot render remote components on the server, and the strict policy refuses them.'
-    logger.error('NF-042', detail)
-    federation.emit({
-      type: 'component:error',
-      remote,
-      code: 'NF-042',
+    const failure = {
+      ok: false as const,
+      reason: 'unsigned' as const,
+      code: 'NF-042' as const,
+      detail,
       ms: 0,
-      phase: 'descriptor',
-      outcome: 'refused',
-      reason: 'unsigned',
-    })
-    return { ok: false, reason: 'unsigned', code: 'NF-042', detail, ms: 0 }
+    }
+    reportStrictFailure(federation, remote, failure)
+    return failure
   }
   const result = await fetchStrictComponentDescriptor(federation, remote)
   return result.ok

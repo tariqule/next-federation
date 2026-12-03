@@ -381,6 +381,36 @@ test("serverBlock: a host module that is stale in the runtime's share cache bloc
   ).toHaveLength(1)
 })
 
+test('serverBlock: a dev re-evaluated host module (new namespace, same exports) is not stale', async () => {
+  const exports = Object.fromEntries(
+    Array.from({ length: 190 }, (_, i) => [`export${i}`, () => i])
+  )
+  const namespace = () =>
+    Object.freeze(Object.assign(Object.create(null), exports))
+  const { runtime, scope } = await loaded()
+  const first = namespace()
+  runtime.registerShared({ 'ui-kit': { version: '16.3.0', module: first } })
+  await runtime.load(descriptor('c1'), './Counter')
+  // Re-evaluated: the host registers the new namespace, while the cache
+  // still holds the namespace of the first evaluation.
+  runtime.registerShared({
+    'ui-kit': { version: '16.3.0', module: namespace() },
+  })
+  scope().globals.__mf_module_cache__ = {
+    share: { 'default:ui-kit': first, react: fakeReact },
+  }
+  expect(runtime.serverBlock(descriptor('c1'))).toBeNull()
+  // One export changed: a genuinely different copy still blocks.
+  scope().globals.__mf_module_cache__ = {
+    share: {
+      'default:ui-kit': { ...exports, export7: () => 7 },
+      react: fakeReact,
+    },
+  }
+  rs.spyOn(console, 'warn').mockImplementation(() => {})
+  expect(runtime.serverBlock(descriptor('c1'))).toBe('stale')
+})
+
 test('every registration forces: MF may hold another build of the container from an earlier runtime copy', async () => {
   const { runtime, instance } = setup()
   await runtime.load(descriptor('c1'), './Counter')
@@ -1933,6 +1963,36 @@ describe('NF-036 is per expose, never per build', () => {
     expect(await runtime.serverLoad(d, './Counter')).toMatchObject({
       entry: d.manifest,
     })
+  })
+
+  test('an expose the signed build does not list is refused with NF-043 before any request, and stays refused', async () => {
+    const withAssets = (buildId: string) =>
+      descriptor(buildId, {
+        assets: {
+          entry: 'http://127.0.0.1:4110/b/x/remoteEntry.js',
+          exposes: { './Counter': { css: [], js: [] } },
+        },
+      })
+    for (const isServer of [true, false]) {
+      const { runtime, instance, tick } = setup({ isServer })
+      const d = withAssets(`m-${isServer}`)
+      await expect(runtime.load(d, './Header')).rejects.toMatchObject({
+        code: 'NF-043',
+      })
+      if (isServer) {
+        // Past the retry cooldown, the same build is refused again, unloaded.
+        tick(10 * 60 * 1000)
+        expect(await runtime.serverLoad(d, './Header')).toBeNull()
+        expect(runtime.serverOutcome(d, './Header')).toMatchObject({
+          code: 'NF-043',
+        })
+      }
+      expect(instance.loads).toHaveLength(0)
+      expect(runtime.refusedBuild(d)).toBeUndefined()
+      await expect(runtime.load(d, './Counter')).resolves.toMatchObject({
+        entry: d.manifest,
+      })
+    }
   })
 
   test('browser: one expose refused with NF-036, another expose of the same build still loads', async () => {

@@ -138,7 +138,7 @@ Gives remote links this host's router. Call it once at module scope. Without it,
 
 ### COMPONENT_EVENT
 
-`'nf:component'`, the `document` event for each load, failure and degraded render. Detail: `ComponentEvent` (`component:load`, `component:error`, `component:fallback`), with optional `phase` and `outcome`. `component:fallback` fires only for a degraded render, never the loading placeholder. A handler that switches over the type without a `default` branch needs a `component:fallback` case. See [Preload result and events](https://github.com/tariqule/next-federation/blob/main/docs/guides/remote-components/preload-and-events.mdx).
+`'nf:component'`, the `document` event for each load, failure and degraded render. Detail: `ComponentEvent` (`component:load`, `component:error`, `component:fallback`, `component:outcome`), with optional `phase` and `outcome`. `component:outcome` is the flat event to record against a budget: `ready`, `recover`, `timeout`, `refused` or `omit` from `preload(descriptor, { timeoutMs })` and the strict descriptor. `component:fallback` fires only for a degraded render, never the loading placeholder. A handler that switches over the type without a `default` branch needs a `component:fallback` case. See [Preload result and events](https://github.com/tariqule/next-federation/blob/main/docs/guides/remote-components/preload-and-events.mdx).
 
 ### provideHostReact()
 
