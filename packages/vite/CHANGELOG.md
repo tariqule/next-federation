@@ -1,5 +1,21 @@
 # @next-federation/vite
 
+## 0.5.0
+
+### Patch Changes
+
+- Updated dependencies [acc7632]
+- Updated dependencies [acc7632]
+- Updated dependencies [5a49464]
+- Updated dependencies [acc7632]
+- Updated dependencies [acc7632]
+- Updated dependencies [2e94700]
+  - @next-federation/server@0.5.0
+  - @next-federation/protocol@0.5.0
+  - @next-federation/sdk@0.5.0
+  - @next-federation/island@0.5.0
+  - @next-federation/router@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes

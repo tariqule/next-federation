@@ -1,5 +1,30 @@
 # @next-federation/react
 
+## 0.5.0
+
+### Minor Changes
+
+- acc7632: Add `component:outcome`, one flat event to record against a host's budget: `{ remote, buildId, expose, env, outcome, reason, code, ms }`. A strict descriptor that fails reports `omit`. `preload(descriptor, { timeoutMs })` reports `ready`, `timeout`, `refused` or `omit`, and `recover` for the first ready one after an outcome that was not. A caller timeout still never cancels the shared load. Servers deliver it to `onEvent`, browsers as the `nf:component` event.
+- 5a49464: Make the remote components failure policy configurable per remote.
+  
+  - `components.failClosed: true` makes every `getComponentDescriptor` call for that remote fail closed, reading the descriptor as a plain call does (cached for `components.revalidate`, or no-store with `dynamic: true`), so static and ISR routes stay static. A plain call returns null when that read fails or the build isn't verified (without `cacheComponents`, the App Router's data cache keeps serving its last good descriptor during an outage; use `dynamic: true` or `{ strict: true }` to fail closed on every request), and reports the reason to `onEvent`. A per-call `strict` option still overrides it either way. Default `false`, so nothing changes until you set it.
+  - `components.failClosed: { reuseVerifiedSeconds }` (at most 60) keeps serving the build this process last verified after a network or HTTP failure only, never after a parse or signature failure. The result says `reused: true`.
+  - `components.ssr.refusalSeconds` sets how long the server keeps refusing a build whose code it refused, before checking it again (default 300). `'build'` keeps refusing until the host is given another build.
+- acc7632: A remote component whose build does not list the requested expose in its signed descriptor is now refused with `NF-043` before any request, on the server and in the browser. It used to fail as a transient `NF-029` and was retried. The refusal holds until the host is given another build. Preload reports it as `refused`.
+
+### Patch Changes
+
+- acc7632: A dev server that re-evaluates a host-provided shared module no longer turns remote server rendering off with `NF-028`. The share cache check now compares a module's exports, not its namespace object, so a new namespace with the same export values counts as the same module. Two genuinely different copies are still caught.
+- Updated dependencies [acc7632]
+- Updated dependencies [acc7632]
+- Updated dependencies [5a49464]
+- Updated dependencies [acc7632]
+- Updated dependencies [acc7632]
+- Updated dependencies [2e94700]
+  - @next-federation/protocol@0.5.0
+  - @next-federation/sdk@0.5.0
+  - @next-federation/router@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes

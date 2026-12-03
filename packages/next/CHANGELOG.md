@@ -1,5 +1,47 @@
 # @next-federation/next
 
+## 0.5.0
+
+### Minor Changes
+
+- 16fc8d4: Add `@next-federation/agents`: one command, `npx -p @next-federation/agents nf-agents init`, sets up GitHub Copilot, Claude Code, Codex and Cursor for a next-federation project.
+  
+  - A `next-federation` skill in `.github/skills/`, `.claude/skills/` and `.agents/skills/`: the guardrails agents must keep (never turn off descriptor verification to fix an error, keep private keys out of hosts, keep the Pages Router `_document` helper, release in order), references for hosts, remotes and releases, and every `NF-xxx` code.
+  - Docs bundled with each release, so agents read the docs for the installed version.
+  - A dependency-free stdio MCP server (`nf-agents mcp`): search and read the docs, explain an `NF-xxx` code, run `nf-doctor`, inspect a descriptor and check a build against host contracts.
+  - `nf-doctor`: checks a project for mistakes the library cannot catch at build time, such as a private key in a host or in git, packages on different versions, or an SPA fetch that skips the signature. It exits 1 on an error, for CI.
+  - `@next-federation/next/config` exports `assertPagesDocumentInlines`, the `_document` check `nf-doctor` runs.
+- 5a49464: Make the remote components failure policy configurable per remote.
+  
+  - `components.failClosed: true` makes every `getComponentDescriptor` call for that remote fail closed, reading the descriptor as a plain call does (cached for `components.revalidate`, or no-store with `dynamic: true`), so static and ISR routes stay static. A plain call returns null when that read fails or the build isn't verified (without `cacheComponents`, the App Router's data cache keeps serving its last good descriptor during an outage; use `dynamic: true` or `{ strict: true }` to fail closed on every request), and reports the reason to `onEvent`. A per-call `strict` option still overrides it either way. Default `false`, so nothing changes until you set it.
+  - `components.failClosed: { reuseVerifiedSeconds }` (at most 60) keeps serving the build this process last verified after a network or HTTP failure only, never after a parse or signature failure. The result says `reused: true`.
+  - `components.ssr.refusalSeconds` sets how long the server keeps refusing a build whose code it refused, before checking it again (default 300). `'build'` keeps refusing until the host is given another build.
+- acc7632: `withNextFederation` now fails with `NF-044` when a Pages Router host on React 19.2 or later imports `@next-federation/next/pages/components` and its `pages/_document` doesn't call `inlineSuspenseBoundaries`. Without it, React can send a server-rendered remote component hidden until JavaScript runs. Pass `withNextFederation(config, { pagesDocumentCheck: false })` only when no page server-renders a remote component.
+- 2e94700: Add a strict, fail-closed descriptor policy for remote components.
+  
+  - `getComponentDescriptor(federation, remote, { strict: true })` (App Router and Pages Router) and `fetchStrictComponentDescriptor(federation, remote)` from `@next-federation/core/components` return `{ ok: true, descriptor }` only for a build fetched now (`no-store`) and verified for server rendering. Anything else is `{ ok: false, reason, code }`, with `reason` one of `network`, `http`, `parse`, `unsigned` or `bad-signature`. They never return a last known build, an unsigned build or a browser-only build.
+  - Both emit the descriptor event either way: `component:descriptor` with `outcome: 'ready'`, or `component:error` with `phase: 'descriptor'`, `outcome`, `reason`, `code` and `ms`.
+  - `fetchStrictComponentDescriptor` also runs in a browser, so an SPA can verify a descriptor before it loads anything.
+  - New error code `NF-042`: a build the strict policy refuses because it is not verified for server rendering.
+  - `fetchComponentDescriptor` failures now carry a `reason`.
+  
+  Default behavior is unchanged.
+
+### Patch Changes
+
+- Updated dependencies [acc7632]
+- Updated dependencies [acc7632]
+- Updated dependencies [5a49464]
+- Updated dependencies [acc7632]
+- Updated dependencies [acc7632]
+- Updated dependencies [acc7632]
+- Updated dependencies [2e94700]
+  - @next-federation/protocol@0.5.0
+  - @next-federation/core@0.5.0
+  - @next-federation/react@0.5.0
+  - @next-federation/sdk@0.5.0
+  - @next-federation/router@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes
