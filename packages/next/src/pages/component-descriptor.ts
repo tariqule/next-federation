@@ -38,7 +38,10 @@ export async function getComponentDescriptor(
 ): Promise<RemoteComponentDescriptor | null | StrictComponentDescriptorResult> {
   if (options.strict)
     return resolveStrictComponentDescriptor(federation, remote)
-  const closed = await resolveByPolicy(federation, remote, options)
+  const closed = await resolveByPolicy(federation, remote, {
+    ...options,
+    get: getDescriptorFile,
+  })
   if (closed) return closed.descriptor
   return resolveComponentDescriptor(federation, remote, {
     ...options,

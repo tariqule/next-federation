@@ -352,6 +352,10 @@ describe('components.failClosed (config)', () => {
     expect(await getPagesDescriptor(host, 'components')).toMatchObject({
       buildId: 'f1',
     })
+    // Read as a plain call is (the host's cache), so a static route stays
+    // static; dynamic: true fetches no-store.
+    expect(calls.at(-1)![1]).not.toMatchObject({ cache: 'no-store' })
+    await getPagesDescriptor(host, 'components', { dynamic: true })
     expect(calls.at(-1)![1]).toMatchObject({ cache: 'no-store' })
     // Fail open once, so this call has a last known build to fall back to.
     await getPagesDescriptor(host, 'components', { strict: false })

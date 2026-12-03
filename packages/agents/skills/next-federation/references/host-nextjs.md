@@ -112,7 +112,7 @@ Without it the build fails with `NF-044`, because React can send a server-render
 
 | Setting | Effect |
 | --- | --- |
-| `components.failClosed: true` | Every plain `getComponentDescriptor` call fails closed: `null` on any failure, reason in `onEvent`. |
+| `components.failClosed: true` | Every plain `getComponentDescriptor` call fails closed: `null` on any failure, reason in `onEvent`. Keeps the route's caching (`components.revalidate`, or `dynamic: true` for no-store). |
 | `{ strict: true }` per call | Typed `{ ok, reason, code }` result. `{ strict: false }` fails open for that call. |
 | `failClosed: { reuseVerifiedSeconds: 30 }` | After a network or HTTP failure only, serve the last verified build for at most 60 s. |
 | `components.ssr.refusalSeconds` | How long a refused build stays refused (default 300; `'build'` until another build). |

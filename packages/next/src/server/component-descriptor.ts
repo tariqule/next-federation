@@ -8,6 +8,7 @@ import {
   fetchStrictComponentDescriptor,
   fetchVerifiedComponentDescriptor,
   reportStrictFailure,
+  settleStrictComponentDescriptor,
 } from '@next-federation/core/components'
 import type {
   StrictComponentDescriptorResult,
@@ -48,16 +49,24 @@ export type ComponentDescriptorOptions = {
 /**
  * The descriptor for a call without `strict: true`: fail closed (null on
  * any failure) when the remote's `components.failClosed` is set and the call
- * does not pass `strict: false`; otherwise null when it does not apply.
+ * does not pass `strict: false`; otherwise null when it does not apply. It
+ * reads the descriptor as a plain call does (`get`: the host's cache, or
+ * `no-store` with `dynamic`), so a static or ISR route stays static.
  */
 export async function resolveByPolicy(
   federation: Federation,
   remote: string,
-  options: ComponentDescriptorOptions
+  options: ComponentDescriptorOptions & {
+    get: (target: ComponentTarget) => Promise<VerifiedDescriptorResult>
+  }
 ): Promise<{ descriptor: RemoteComponentDescriptor | null } | null> {
   if (options.strict === false) return null
   if (federation.componentTarget(remote).failClosed === null) return null
-  const result = await resolveStrictComponentDescriptor(federation, remote)
+  const result = await resolveStrictComponentDescriptor(
+    federation,
+    remote,
+    options.dynamic ? undefined : options.get
+  )
   return { descriptor: result.ok ? result.descriptor : null }
 }
 
@@ -153,7 +162,8 @@ export async function resolveComponentDescriptor(
  */
 export async function resolveStrictComponentDescriptor(
   federation: Federation,
-  remote: string
+  remote: string,
+  get?: (target: ComponentTarget) => Promise<VerifiedDescriptorResult>
 ): Promise<StrictComponentDescriptorResult> {
   if (!canLoadServerCode()) {
     const detail =
@@ -168,7 +178,15 @@ export async function resolveStrictComponentDescriptor(
     reportStrictFailure(federation, remote, failure)
     return failure
   }
-  const result = await fetchStrictComponentDescriptor(federation, remote)
+  // `get`: the host's cached read (config-driven fail closed); otherwise
+  // fetched now, no-store.
+  const result = get
+    ? settleStrictComponentDescriptor(
+        federation,
+        remote,
+        await get(federation.componentTarget(remote))
+      )
+    : await fetchStrictComponentDescriptor(federation, remote)
   return result.ok
     ? {
         ...result,

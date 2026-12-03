@@ -7,6 +7,6 @@
 
 Make the remote components failure policy configurable per remote.
 
-- `components.failClosed: true` makes every `getComponentDescriptor` call for that remote fail closed: a plain call returns null on any failure and reports the reason to `onEvent`. A per-call `strict` option still overrides it either way. Default `false`, so nothing changes until you set it.
+- `components.failClosed: true` makes every `getComponentDescriptor` call for that remote fail closed, reading the descriptor as a plain call does (cached for `components.revalidate`, or no-store with `dynamic: true`), so static and ISR routes stay static: a plain call returns null on any failure and reports the reason to `onEvent`. A per-call `strict` option still overrides it either way. Default `false`, so nothing changes until you set it.
 - `components.failClosed: { reuseVerifiedSeconds }` (at most 60) keeps serving the build this process last verified after a network or HTTP failure only, never after a parse or signature failure. The result says `reused: true`.
 - `components.ssr.refusalSeconds` sets how long the server keeps refusing a build whose code it refused, before checking it again (default 300). `'build'` keeps refusing until the host is given another build.

@@ -7,7 +7,7 @@ By default, `getComponentDescriptor` keeps serving the last build it verified wh
 
 ## Turn it on for a remote
 
-Set `failClosed` once in the federation config, and every `getComponentDescriptor` call for that remote fails closed. A plain call returns `null` on any failure, and the reason goes to `onEvent`.
+Set `failClosed` once in the federation config, and every `getComponentDescriptor` call for that remote fails closed. A plain call returns `null` on any failure, and the reason goes to `onEvent`. It reads the descriptor as a plain call does, cached for `components.revalidate` (or `no-store` with `dynamic: true`), so a static or ISR page stays static.
 
 ```ts title="federation.ts"
 remotes: {
@@ -62,7 +62,7 @@ On success, `component:descriptor` fires with `outcome: 'ready'`. On failure, `c
 
 ## In an SPA
 
-An SPA calls `fetchStrictComponentDescriptor(federation, remote)` from `@next-federation/core/components`. It returns the same result and fires the same events. It verifies the signature with the host's `components.ssr.publicKeys`, built into the app, before anything loads. A missing or bad signature is a failure, never a browser-only build.
+An SPA calls `fetchStrictComponentDescriptor(federation, remote)` from `@next-federation/core/components`. It returns the same result and fires the same events. It verifies the signature with the host's `components.ssr.publicKeys`, built into the app, before anything loads. A browser never runs server code, so a signed browser-only build is accepted. A missing or bad signature is a failure.
 
 ```ts title="main.tsx"
 import { fetchStrictComponentDescriptor } from '@next-federation/core/components'

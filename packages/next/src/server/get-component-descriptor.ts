@@ -51,7 +51,10 @@ export async function getComponentDescriptor(
     await skipStaticShellUntilReady(result.ok ? result.descriptor : null)
     return result
   }
-  const closed = await resolveByPolicy(federation, remote, options)
+  const closed = await resolveByPolicy(federation, remote, {
+    ...options,
+    get: getDescriptorFile,
+  })
   const descriptor = closed
     ? closed.descriptor
     : await resolveComponentDescriptor(federation, remote, {

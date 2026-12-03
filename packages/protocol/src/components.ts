@@ -289,8 +289,8 @@ export type ComponentTrustRegistry = {
   eventRouteCount?: number
   /**
    * Remotes whose last `component:outcome` was not ready, so the next ready
-   * one is reported as `recover`. Process-wide on the server, per page in a
-   * browser. Holds host remote keys only.
+   * one is reported as `recover`. Server only (a browser keeps its own set,
+   * per page). Holds host remote keys only.
    */
   outcomeDown?: Set<string>
 }
@@ -302,7 +302,7 @@ export function verifiedKey(remote: string, digest: string): string {
   return `${remote}\n${digest}`
 }
 
-/** The process-wide trust registry (created on first use). Server only, except `outcomeDown`. */
+/** The process-wide trust registry (created on first use). Server only. */
 export function componentTrustRegistry(): ComponentTrustRegistry {
   const g = globalThis as Record<symbol, ComponentTrustRegistry | undefined>
   return (g[TRUST_REGISTRY] ??= { verified: new Map(), trust: new Map() })
@@ -361,6 +361,8 @@ export type ComponentOutcomeEvent = {
   ms: number
 }
 
+const browserOutcomeDown = new Set<string>()
+
 /**
  * The outcome to report for `remote`: `recover` in place of `ready` when its
  * last reported outcome was not ready. Records this one for the next call.
@@ -369,7 +371,10 @@ export function trackComponentOutcome(
   remote: string,
   outcome: Exclude<ComponentOutcomeKind, 'recover'>
 ): ComponentOutcomeKind {
-  const down = (componentTrustRegistry().outcomeDown ??= new Set())
+  // A browser keeps its own (one page); the registry global is server only.
+  const down = (globalThis as { window?: unknown }).window
+    ? browserOutcomeDown
+    : (componentTrustRegistry().outcomeDown ??= new Set())
   if (outcome !== 'ready') {
     down.add(remote)
     return outcome

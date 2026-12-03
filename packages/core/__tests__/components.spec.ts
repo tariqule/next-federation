@@ -990,6 +990,44 @@ describe('fetchStrictComponentDescriptor', () => {
     })
   })
 
+  test('in a browser: a signed browser-only build is accepted, an unsigned one is not, and no global is written', async () => {
+    quiet()
+    const g = globalThis as { window?: unknown }
+    const registry = componentTrustRegistry()
+    const verifiedBefore = registry.verified.size
+    registry.outcomeDown?.clear()
+    g.window = globalThis
+    try {
+      const { federation } = setup({ ssr: { publicKeys: [pub] } })
+      const browserOnly = { ...payload, ssr: null }
+      const signed = await file(browserOnly, await sign(browserOnly, priv))
+      const ok = await fetchStrictComponentDescriptor(
+        federation,
+        'components',
+        serve(() => okResponse(signed))
+      )
+      expect(ok).toMatchObject({
+        ok: true,
+        descriptor: { buildId: 'c1', ssr: null },
+      })
+      const unsigned = await fetchStrictComponentDescriptor(
+        federation,
+        'components',
+        serve(async () => okResponse(await file(browserOnly)))
+      )
+      expect(unsigned).toMatchObject({
+        ok: false,
+        reason: 'unsigned',
+        code: 'NF-042',
+      })
+      // The server-only registry is untouched: no verified entry, no outcome set.
+      expect(registry.verified.size).toBe(verifiedBefore)
+      expect(registry.outcomeDown?.size ?? 0).toBe(0)
+    } finally {
+      delete g.window
+    }
+  })
+
   test('a build signed by another key is a bad signature (NF-027)', async () => {
     quiet()
     const { federation, events } = setup({ ssr: { publicKeys: [pub] } })

@@ -212,7 +212,7 @@ trust, globals and sharing rules. Do not weaken a check to make a change pass.
     refused it (`serverReady`; an App Router `cacheComponents` regeneration that renders before
     either keeps the components out of the static shell), and, per opaque federation key
     (`eventRoutes`, the `events` string `getComponentDescriptor` puts on each descriptor), that
-    federation held weakly, so server-side component events reach its `onEvent`. Routes are never
+    federation held weakly, so server-side component events reach its `onEvent`. It also holds the remotes whose last `component:outcome` was not ready (`outcomeDown`, for `recover`); a browser keeps that set in module scope, never in the global. Routes are never
     keyed by remote name and no callback is put on a descriptor.
 - On the server, the remote code of each runtime scope sees its own `__mf_module_cache__` and
   `__mf_init__*` entries, held in the scope and never on the process-wide `globalThis`. A server
