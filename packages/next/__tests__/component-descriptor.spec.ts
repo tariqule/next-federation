@@ -9,6 +9,7 @@ import {
 import type { ComponentBuildDescriptor } from '@next-federation/protocol'
 import { cacheLife, cacheTag } from 'next/cache'
 import { resolveComponentDescriptor } from '../src/server/component-descriptor.ts'
+import { getComponentDescriptor as getPagesDescriptor } from '../src/pages/component-descriptor.ts'
 import { getDescriptorFile as legacyGet } from '../src/server/island-cache.legacy.ts'
 import { getDescriptorFile as ccGet } from '../src/server/island-cache.cc.ts'
 
@@ -265,4 +266,65 @@ test('a build this process refused comes back marked `refused`; other builds do 
   } finally {
     refusedBuilds.delete(payload('c1').base)
   }
+})
+
+describe('getComponentDescriptor({ strict: true }) (Pages Router)', () => {
+  const quiet = () => rs.spyOn(console, 'error').mockImplementation(() => {})
+
+  test('after a good load, a 503 fails closed where the default keeps the last known build', async () => {
+    quiet()
+    rs.spyOn(console, 'warn').mockImplementation(() => {})
+    respond = async () => new Response(JSON.stringify(await signedFile('c1')))
+    const good = await getPagesDescriptor(federation, 'components', {
+      strict: true,
+    })
+    expect(good).toMatchObject({ ok: true, descriptor: { buildId: 'c1' } })
+    expect(await getPagesDescriptor(federation, 'components')).toMatchObject({
+      buildId: 'c1',
+    })
+
+    respond = () => new Response('down', { status: 503 })
+    expect(
+      await getPagesDescriptor(federation, 'components', { strict: true })
+    ).toMatchObject({
+      ok: false,
+      reason: 'http',
+      status: 503,
+    })
+    expect(await getPagesDescriptor(federation, 'components')).toMatchObject({
+      buildId: 'c1',
+    })
+  })
+
+  test('fetches no-store every time and routes render events to this federation', async () => {
+    respond = async () => new Response(JSON.stringify(await signedFile('c2')))
+    const result = await getPagesDescriptor(federation, 'components', {
+      strict: true,
+    })
+    expect(calls[0]![1]).toMatchObject({
+      cache: 'no-store',
+      credentials: 'omit',
+    })
+    expect(result.ok && typeof result.descriptor.events).toBe('string')
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'component:descriptor',
+        buildId: 'c2',
+        outcome: 'ready',
+      })
+    )
+  })
+
+  test('an unsigned build is a failure, not a browser-only descriptor', async () => {
+    quiet()
+    respond = async () =>
+      new Response(JSON.stringify(await signedFile('c3', false)))
+    expect(
+      await getPagesDescriptor(federation, 'components', { strict: true })
+    ).toMatchObject({
+      ok: false,
+      reason: 'unsigned',
+      code: 'NF-042',
+    })
+  })
 })

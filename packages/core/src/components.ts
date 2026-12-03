@@ -18,13 +18,18 @@ import type {
   ComponentTrustKind,
   RemoteComponentDescriptor,
 } from '@next-federation/protocol'
-import { DOCS_BASE } from '@next-federation/sdk'
+import { DOCS_BASE, logger } from '@next-federation/sdk'
 import type { NFErrorCode } from '@next-federation/sdk'
 import { compactVerify, decodeProtectedHeader, importJWK } from 'jose'
-import type { ComponentPublicKey, ComponentTarget } from './config.ts'
+import type {
+  ComponentPublicKey,
+  ComponentTarget,
+  Federation,
+} from './config.ts'
+import type { StrictDescriptorReason } from './events.ts'
 import { readBodyLimited } from './read-body.ts'
 
-export type { RemoteComponentDescriptor }
+export type { RemoteComponentDescriptor, StrictDescriptorReason }
 export { readBodyLimited }
 
 export type ComponentDescriptorResult =
@@ -35,6 +40,8 @@ export type ComponentDescriptorResult =
       status?: number
       detail: string
       ms: number
+      /** What failed: the request, its HTTP status, the body, or the build's origin. */
+      reason?: 'network' | 'http' | 'parse' | 'origin'
     }
 
 export type FetchComponentDescriptorOptions = {
@@ -76,11 +83,13 @@ export async function fetchComponentDescriptor(
   const ms = (): number => Math.round(performance.now() - started)
   const fail = (
     code: 'NF-005' | 'NF-029',
+    reason: 'network' | 'http' | 'parse' | 'origin',
     detail: string,
     status?: number
   ): ComponentDescriptorResult => ({
     ok: false,
     code,
+    reason,
     detail,
     ms: ms(),
     ...(status === undefined ? {} : { status }),
@@ -104,6 +113,7 @@ export async function fetchComponentDescriptor(
     if (!response.ok) {
       return fail(
         'NF-029',
+        'http',
         `${target.descriptorUrl} answered HTTP ${response.status}.${hint}`,
         response.status
       )
@@ -112,6 +122,7 @@ export async function fetchComponentDescriptor(
     if (!bytes) {
       return fail(
         'NF-029',
+        'parse',
         `${target.descriptorUrl} is larger than ${MAX_DESCRIPTOR_BYTES} bytes.`
       )
     }
@@ -124,12 +135,14 @@ export async function fetchComponentDescriptor(
     ) {
       return fail(
         'NF-029',
+        'network',
         `${target.descriptorUrl} timed out after ${target.timeoutMs} ms.`
       )
     }
     if (error instanceof TypeError) {
       return fail(
         'NF-029',
+        'network',
         `${target.descriptorUrl} could not be fetched: ${error.message}`
       )
     }
@@ -142,18 +155,24 @@ export async function fetchComponentDescriptor(
   try {
     json = JSON.parse(text)
   } catch {
-    return fail('NF-029', `${target.descriptorUrl} is not JSON.${hint}`)
+    return fail(
+      'NF-029',
+      'parse',
+      `${target.descriptorUrl} is not JSON.${hint}`
+    )
   }
   const file = parseComponentDescriptorFile(json)
   if (!file) {
     return fail(
       'NF-029',
+      'parse',
       `${target.descriptorUrl} is not a v1 components descriptor.`
     )
   }
   if (!target.allowedOrigins.includes(new URL(file.base).origin)) {
     return fail(
       'NF-005',
+      'origin',
       `Build "${file.buildId}" is served from ${new URL(file.base).origin}, outside remote "${target.remote}"'s origins.`
     )
   }
@@ -448,6 +467,115 @@ export async function fetchVerifiedComponentDescriptor(
 
 /** Largest manifest the check reads (the server loader's own file limit). */
 const MAX_MANIFEST_BYTES = 10 * 1024 * 1024
+
+export type StrictComponentDescriptorResult =
+  | { ok: true; descriptor: RemoteComponentDescriptor; ms: number }
+  | {
+      ok: false
+      reason: StrictDescriptorReason
+      code: NFErrorCode
+      detail: string
+      ms: number
+      /** The HTTP status, for `reason: 'http'`. */
+      status?: number
+      /** The refused build, when its descriptor could be read. */
+      buildId?: string
+    }
+
+/**
+ * A remote's current build, only when this host can trust it: fetched with
+ * `cache: 'no-store'`, signed or pinned for this host, with server code the
+ * host may render. Anything else is a failure with a `reason`: never a last
+ * known build, an unsigned one or a browser-only one. Emits
+ * `component:descriptor` (`outcome: 'ready'`) or `component:error`
+ * (`phase: 'descriptor'`, with `reason`) through the federation's `onEvent`.
+ * Runs on a server and in a browser.
+ */
+export async function fetchStrictComponentDescriptor(
+  federation: Federation,
+  remote: string,
+  options: Pick<FetchComponentDescriptorOptions, 'fetch'> = {}
+): Promise<StrictComponentDescriptorResult> {
+  const target = federation.componentTarget(remote)
+  const fetched = await fetchVerifiedComponentDescriptor(target, {
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+    init: { cache: 'no-store' },
+  })
+  const result = strictResult(remote, fetched)
+  if (result.ok) {
+    federation.emit({
+      type: 'component:descriptor',
+      remote,
+      buildId: result.descriptor.buildId,
+      ssr: true,
+      ms: result.ms,
+      outcome: 'ready',
+    })
+    return result
+  }
+  logger.error(result.code, result.detail)
+  federation.emit({
+    type: 'component:error',
+    remote,
+    code: result.code,
+    ms: result.ms,
+    phase: 'descriptor',
+    outcome:
+      result.reason === 'unsigned' || result.reason === 'bad-signature'
+        ? 'refused'
+        : 'failed',
+    reason: result.reason,
+    ...(result.status === undefined ? {} : { status: result.status }),
+    ...(result.buildId === undefined ? {} : { buildId: result.buildId }),
+  })
+  return result
+}
+
+function strictResult(
+  remote: string,
+  fetched: VerifiedDescriptorResult
+): StrictComponentDescriptorResult {
+  if (!fetched.ok) {
+    const reason =
+      fetched.reason === 'origin'
+        ? 'bad-signature'
+        : (fetched.reason ??
+          (fetched.status === undefined ? 'network' : 'http'))
+    return {
+      ok: false,
+      reason,
+      code: fetched.code,
+      detail: fetched.detail,
+      ms: fetched.ms,
+      ...(fetched.status === undefined ? {} : { status: fetched.status }),
+    }
+  }
+  const { verified, ms } = fetched
+  const { descriptor } = verified
+  if (verified.trust !== null && !verified.code && descriptor.ssr) {
+    return { ok: true, descriptor, ms }
+  }
+  if (verified.code === 'NF-027') {
+    return {
+      ok: false,
+      reason: 'bad-signature',
+      code: 'NF-027',
+      detail:
+        verified.detail ??
+        `Build "${descriptor.buildId}" of remote "${remote}" failed verification.`,
+      ms,
+      buildId: descriptor.buildId,
+    }
+  }
+  return {
+    ok: false,
+    reason: 'unsigned',
+    code: 'NF-042',
+    detail: `Build "${descriptor.buildId}" of remote "${remote}" is not verified for server rendering on this host, so the strict policy refuses it: ${verified.detail ?? 'the remote has no publicKeys or pinned builds here, or the build has no server code.'}`,
+    ms,
+    buildId: descriptor.buildId,
+  }
+}
 
 /**
  * A verified build the server loader would refuse anyway, decided from its

@@ -43,6 +43,7 @@ export type NFErrorCode =
   | 'NF-039'
   | 'NF-040'
   | 'NF-041'
+  | 'NF-042'
 
 export const ERROR_CODES: Record<NFErrorCode, { slug: string; title: string }> =
   {
@@ -191,6 +192,10 @@ export const ERROR_CODES: Record<NFErrorCode, { slug: string; title: string }> =
       slug: 'vulnerable-react-server-dom',
       title:
         'Installed `react-server-dom-webpack` has a known security advisory',
+    },
+    'NF-042': {
+      slug: 'component-build-unverified',
+      title: 'Remote component build refused: not verified',
     },
   }
 

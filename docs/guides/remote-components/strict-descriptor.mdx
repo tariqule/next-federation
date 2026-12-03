@@ -1,0 +1,65 @@
+---
+title: 'Fail Closed'
+description: Resolve a remote component's descriptor with the strict policy, which omits the remote instead of serving a stale or unsigned build.
+---
+
+By default, `getComponentDescriptor` keeps serving the last build it verified when a later fetch fails, and hands out an unsigned build for the browser to render. With `{ strict: true }` it returns a build only when this request fetched it (`no-store`) and the host verified it for server rendering. Anything else is a typed failure, and an event fires either way.
+
+## In the Pages Router
+
+Omit the remote and mark the response `no-store` when either step fails, so the next request tries again.
+
+```tsx title="pages/catalog.tsx"
+export const getServerSideProps: GetServerSideProps = async ({ res }) => {
+  const result = await getComponentDescriptor(federation, 'navigation', {
+    strict: true,
+  })
+  if (!result.ok) {
+    // result.reason: 'network' | 'http' | 'parse' | 'unsigned' | 'bad-signature'
+    res.setHeader('Cache-Control', 'no-store')
+    return { props: { navigation: null } }
+  }
+  const status = await Navigation.preload(result.descriptor, {
+    timeoutMs: 1500,
+  })
+  if (status.state !== 'ready') {
+    res.setHeader('Cache-Control', 'no-store')
+    return { props: { navigation: null } }
+  }
+  return { props: { navigation: result.descriptor } }
+}
+```
+
+## Failure reasons
+
+| `reason`        | `code`   | Meaning                                                                                                    |
+| --------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
+| `network`       | `NF-029` | The request failed or timed out.                                                                           |
+| `http`          | `NF-029` | The remote answered an HTTP error (`status`).                                                              |
+| `parse`         | `NF-029` | The body is not a v1 descriptor, or is too large.                                                          |
+| `unsigned`      | `NF-042` | The build is not signed or pinned for this host, or the host cannot render it on the server.               |
+| `bad-signature` | `NF-027` | Verification failed (signature, digest, fields, build time), or the build is on another origin (`NF-005`). |
+
+On success, `component:descriptor` fires with `outcome: 'ready'`. On failure, `component:error` fires with `phase: 'descriptor'`, `outcome` (`refused` or `failed`), `reason`, `code` and `ms`. The App Router entry takes `{ strict: true }` too, and its fetch makes the route render per request.
+
+## In an SPA
+
+An SPA calls `fetchStrictComponentDescriptor(federation, remote)` from `@next-federation/core/components`. It returns the same result and fires the same events. It verifies the signature with the host's `components.ssr.publicKeys`, built into the app, before anything loads. A missing or bad signature is a failure, never a browser-only build.
+
+```ts title="main.tsx"
+import { fetchStrictComponentDescriptor } from '@next-federation/core/components'
+
+const result = await fetchStrictComponentDescriptor(federation, 'navigation')
+root.render(result.ok ? <Navigation descriptor={result.descriptor} /> : null)
+```
+
+## Next steps
+
+<Cards>
+  <Card title="Configure the host" href="host-configuration.mdx">
+    Render remote components in each router.
+  </Card>
+  <Card title="Preload result and events" href="preload-and-events.mdx">
+    Record each outcome against your budget.
+  </Card>
+</Cards>

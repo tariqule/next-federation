@@ -4,15 +4,26 @@
 // component made with `createRemoteComponent`, so the browser loads the build
 // the server rendered.
 import type { ComponentTarget, Federation } from '@next-federation/core'
-import { fetchVerifiedComponentDescriptor } from '@next-federation/core/components'
-import type { VerifiedDescriptorResult } from '@next-federation/core/components'
+import {
+  fetchStrictComponentDescriptor,
+  fetchVerifiedComponentDescriptor,
+} from '@next-federation/core/components'
+import type {
+  StrictComponentDescriptorResult,
+  StrictDescriptorReason,
+  VerifiedDescriptorResult,
+} from '@next-federation/core/components'
 import { componentTrustRegistry, liveRefusal } from '@next-federation/protocol'
 import type { RemoteComponentDescriptor } from '@next-federation/protocol'
 import { canLoadServerCode } from '@next-federation/react/components/server-loader'
 import { logger } from '@next-federation/sdk'
 import { withEvents } from './component-events.ts'
 
-export type { RemoteComponentDescriptor }
+export type {
+  RemoteComponentDescriptor,
+  StrictComponentDescriptorResult,
+  StrictDescriptorReason,
+}
 
 export type ComponentDescriptorOptions = {
   /**
@@ -21,6 +32,13 @@ export type ComponentDescriptorOptions = {
    * is cached for the remote's `components.revalidate` seconds.
    */
   dynamic?: boolean
+  /**
+   * Fail closed: return `{ ok: true, descriptor }` only for a build fetched
+   * now (`no-store`), signed or pinned for this host, that the server can
+   * render; otherwise `{ ok: false, reason, code }`, never a last known or
+   * browser-only build. Emits a descriptor event either way.
+   */
+  strict?: boolean
 }
 
 // The last descriptor each remote resolved: kept for when the remote is
@@ -105,4 +123,37 @@ export async function resolveComponentDescriptor(
     ms: result.ms,
   })
   return withEvents(federation, withRefusal(descriptor))
+}
+
+/**
+ * @internal Shared by the App Router and Pages Router entries: the strict
+ * policy (`fetchStrictComponentDescriptor`), with the federation's events key
+ * and this process's refusals on the descriptor it returns.
+ */
+export async function resolveStrictComponentDescriptor(
+  federation: Federation,
+  remote: string
+): Promise<StrictComponentDescriptorResult> {
+  if (!canLoadServerCode()) {
+    const detail =
+      'This Node.js has no process.getBuiltinModule (needs Node >= 20.16), so it cannot render remote components on the server, and the strict policy refuses them.'
+    logger.error('NF-042', detail)
+    federation.emit({
+      type: 'component:error',
+      remote,
+      code: 'NF-042',
+      ms: 0,
+      phase: 'descriptor',
+      outcome: 'refused',
+      reason: 'unsigned',
+    })
+    return { ok: false, reason: 'unsigned', code: 'NF-042', detail, ms: 0 }
+  }
+  const result = await fetchStrictComponentDescriptor(federation, remote)
+  return result.ok
+    ? {
+        ...result,
+        descriptor: withEvents(federation, withRefusal(result.descriptor)),
+      }
+    : result
 }

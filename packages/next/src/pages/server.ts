@@ -14,6 +14,8 @@ export { inlineSuspenseBoundaries } from './inline-suspense.ts'
 export type {
   ComponentDescriptorOptions,
   RemoteComponentDescriptor,
+  StrictComponentDescriptorResult,
+  StrictDescriptorReason,
 } from '../server/component-descriptor.ts'
 export type {
   PreloadOptions,

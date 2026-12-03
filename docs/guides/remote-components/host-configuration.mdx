@@ -109,7 +109,7 @@ export const getServerSideProps: GetServerSideProps = async ({ res }) => {
 // <Cart descriptor={descriptor} browserOnly /> if policy permits.
 ```
 
-Next sets `no-store` on `getServerSideProps` pages by default, so a ready response sets its own `Cache-Control`. `getStaticProps`, ISR and cached static shells must not use a request timeout to decide what gets stored.
+`getServerSideProps` pages are `no-store` by default, so a ready response sets its own `Cache-Control`. `getStaticProps`, ISR and cached static shells must not let a timeout decide what is stored. To fail closed, see [strict mode](strict-descriptor.mdx).
 
 <Callout>
   **Good to know:** A host with both `app/` and `pages/` routes uses each
