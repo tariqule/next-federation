@@ -4,6 +4,9 @@ import { installedNext, nextProjectDir } from './installed-next.ts'
 import type { InstalledNext } from './installed-next.ts'
 import { assertPagesDocumentInlines } from './pages-document-check.ts'
 
+// For nf-doctor (@next-federation/agents): the same check the build runs.
+export { assertPagesDocumentInlines }
+
 export type WithNextFederationOptions = {
   /**
    * Fail when Pages Router pages server-render remote components and

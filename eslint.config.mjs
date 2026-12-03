@@ -25,6 +25,7 @@ const restrict = (...patterns) => ({
 })
 
 const FRAMEWORK_FREE = [
+  'agents',
   'sdk',
   'protocol',
   'core',

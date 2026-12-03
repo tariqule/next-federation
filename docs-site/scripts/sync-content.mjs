@@ -65,6 +65,7 @@ add('docs/guides/caching-reference.mdx', 'guides/caching-reference')
 add('docs/guides/identity.mdx', 'guides/identity')
 add('docs/guides/identity-reference.mdx', 'guides/identity-reference')
 add('docs/guides/csp.mdx', 'guides/csp')
+add('docs/guides/ai-agents.mdx', 'guides/ai-agents')
 add(
   'docs/guides/migrating-from-nextjs-mf.mdx',
   'guides/migrating-from-nextjs-mf'
@@ -322,6 +323,7 @@ meta('guides', 'Guides', [
   'identity',
   'identity-reference',
   'csp',
+  'ai-agents',
   'migrating-from-nextjs-mf',
 ])
 meta('remote-components', 'Remote Components', [

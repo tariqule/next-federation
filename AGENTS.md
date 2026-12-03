@@ -75,6 +75,10 @@ packages/
               bootstrap.client.tsx, css.ts, dev-actions.ts: dev Server Action allowlist),
               components/ (plugin.ts, options.ts, descriptor.ts, shared.ts, version.ts, types.ts:
               the components remote, nextFederationComponents)
+  agents/     skills/next-federation/ (SKILL.md, references/: the skill agents install),
+              scripts/copy-assets.mjs (copies the skill, a generated errors reference and docs/ into dist/),
+              src/ (docs.ts: bundled docs search; doctor.ts: nf-doctor; init.ts: nf-agents init;
+              mcp.ts: the stdio MCP server; cli.ts → bin "nf-agents", doctor-cli.ts → bin "nf-doctor")
   next/       config.ts → "./config", installed-next.ts (installed Next version and major);
               server/ (create-islands.tsx, island-cache.legacy.ts, island-cache.cc.ts,
               private-envelope.ts, component-descriptor.ts, get-component-descriptor.ts,
